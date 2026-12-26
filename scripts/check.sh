@@ -74,7 +74,7 @@ if [[ "$SCOPE" != "backend" ]]; then
   if [[ -f "$F/package.json" ]]; then
     if [[ "$USE_DOCKER" == "1" ]]; then
       run_step tsc    "$ROOT" docker compose exec -T frontend pnpm exec tsc --noEmit --pretty false
-      run_step eslint "$ROOT" docker compose exec -T frontend pnpm exec eslint . --quiet -f /app/scripts/eslint-compact.cjs
+      run_step eslint "$ROOT" docker compose exec -T frontend pnpm exec eslint . --quiet -f ./scripts/eslint-compact.cjs
       run_step vitest "$ROOT" docker compose exec -T frontend pnpm exec vitest run --passWithNoTests --reporter=dot
       if [[ "$BUILD" == 1 ]]; then
         run_step build "$ROOT" docker compose exec -T frontend pnpm run build
