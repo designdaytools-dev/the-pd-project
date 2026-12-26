@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Blocks direct pushes to main/master, verifies the company GitHub account,
+# and runs fast checks before any push.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Emergency skip (avoid): git push --no-verify
+
+ROOT="$(git rev-parse --show-toplevel)"
+EXPECTED_GH_USER="designdaytools-dev"
+EXPECTED_EMAIL="designdaytools@gmail.com"
+
+# 1. Verify repo-local commit email
+CURRENT_EMAIL="$(git config user.email || true)"
+if [[ "$CURRENT_EMAIL" != "$EXPECTED_EMAIL" ]]; then
+  echo "pre-push: wrong git user.email ('$CURRENT_EMAIL'). Expected '$EXPECTED_EMAIL'." >&2
+  echo "Run: git config user.email \"$EXPECTED_EMAIL\" && git config user.name \"$EXPECTED_GH_USER\"" >&2
+  exit 1
+fi
+
+# 2. Verify active GitHub CLI account (prevent pushing from personal account)
+if command -v gh >/dev/null 2>&1; then
+  ACTIVE_LINE="$(gh auth status 2>&1 | grep -B1 'Active account: true' | head -n 1 || true)"
+  if [[ -n "$ACTIVE_LINE" && "$ACTIVE_LINE" != *"$EXPECTED_GH_USER"* ]]; then
+    echo "pre-push: wrong GitHub CLI account active ($ACTIVE_LINE). Expected '$EXPECTED_GH_USER'." >&2
+    echo "Run: gh auth switch -u $EXPECTED_GH_USER" >&2
+    exit 1
+  fi
+fi
+
+# 3. Block direct pushes to main/master
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "pre-push: direct pushes to ${remote_ref#refs/heads/} are blocked. Push a branch and open a PR." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exec "$ROOT/scripts/check.sh"
