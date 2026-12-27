@@ -14,6 +14,7 @@ A living record of **what we built**, **why we made each architecture/product de
 | **#4** | `feat/django-admin-theme` | Configured `django-unfold` blue admin theme + `whitenoise` static serving under `uvicorn`, bumped `redis>=6.1,<7.0` for Celery 5.7, fixed `scripts/check.sh --docker` ESLint path on Windows. | `backend/config/settings/base.py`, `backend/requirements/base.txt`, `scripts/check.sh` |
 | **#5** | `feat/schools-domain-tenancy` | Flexible multi-tenant `apps/schools` (`School` with logo upload, `engine_version` v1/v2, per-school module `feature_flags`, `extra_config` JSONB, `SchoolDomain`, `Division`, `Department`, `AcademicTerm`), `SchoolTenantMiddleware` + Valkey 60s cache, `GET /api/v1/schools/current`, and polished Unfold Admin (searchable timezone dropdown, comma-separated email domains, 1-click module switches). | `backend/apps/schools/`, `backend/common/tenancy.py`, `docs/API_Docs.md` |
 | **#6** | `feat/multi-tenant-login-page` | Next.js multi-tenant login page (`/login`), Figma semantic design tokens + Geist font, typed `openapi-fetch` client + generated `schema.d.ts`, React Query provider, Host-preserving `/api/[...path]` proxy & `/media` rewrite, 5-layer `features/auth/` module with Vitest unit tests. | `frontend/src/features/auth/`, `frontend/src/lib/api/`, `frontend/src/app/api/`, `frontend/src/app/globals.css`, `docs/API_Docs.md` |
+| **#7** | `feat/rbac-roles-and-members` | Multi-tenant `apps/rbac` module (`Role` with module permissions, `data_scope` `OWN`/`DEPARTMENT`/`DIVISION`/`SCHOOL`, `mask_teacher_names`; `RoleColumnPolicy` with `hide_table`, `hidden_columns`, `hidden_row_rules`; `SchoolMember`), 3-layer server-side `permissions.py`, idempotent default role seeding (`School Admin`, `Division Head`, `Supervisor`, `Department Chair`, `Teacher`), Django Unfold Admin + grouped sidebar navigation, and cross-tenant isolation tests. | `backend/apps/rbac/`, `backend/apps/schools/admin.py`, `backend/config/settings/base.py` |
 
 ---
 
@@ -45,6 +46,10 @@ A living record of **what we built**, **why we made each architecture/product de
 ### ADR-006: Free Open-Source `gitleaks` Binary in CI
 - **Decision:** Run the pinned open-source `gitleaks v8.24.2` CLI binary directly in `.github/workflows/ci.yml` with `fetch-depth: 0`.
 - **Why:** `gitleaks/gitleaks-action@v2` requires a paid license on GitHub Organization repositories; running the CLI directly provides identical secret scanning for free.
+
+### ADR-007: Per-School Custom RBAC + Server-Side Table/Column/Row Policies
+- **Decision:** Store customizable per-school `Role`, `RoleColumnPolicy` (`hide_table`, `hidden_columns`, declarative `hidden_row_rules` with `eq`/`neq`/`in`/`not_in`), and `SchoolMember` in `apps/rbac`, with all 3 layers (module+feature-flag, `school_id`+`data_scope`, table/row/column stripping + teacher-name masking) enforced in `apps/rbac/permissions.py`. Seed 5 starter roles per school starting with `School Admin`.
+- **Why:** Gives schools full control over custom roles and table/column/row privacy without per-school code forks, while guaranteeing hidden data never leaves the server.
 
 ---
 
