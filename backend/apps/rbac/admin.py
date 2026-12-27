@@ -1,6 +1,16 @@
+import base64
+import uuid
+
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.cache import cache
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
 from unfold.admin import ModelAdmin, TabularInline
+from unfold.contrib.filters.admin import AutocompleteSelectFilter
 from unfold.widgets import UnfoldAdminTextInputWidget, UnfoldBooleanSwitchWidget
 
 from apps.rbac.models import (
@@ -9,6 +19,27 @@ from apps.rbac.models import (
     RoleColumnPolicy,
     SchoolMember,
 )
+from apps.rbac.roster_import import (
+    CORE_ROSTER_FIELDS,
+    commit_roster_import,
+    preview_roster_import,
+)
+from apps.rbac.selectors import get_roster_extra_columns, get_school_roster_members
+from apps.schools.models import School
+from common.errors import RuleViolation
+
+ROSTER_IMPORT_CACHE_PREFIX = "roster:import:preview:"
+ROSTER_IMPORT_CACHE_TTL = 900
+
+CORE_FIELD_LABELS: dict[str, tuple[str, bool]] = {
+    "email": ("Email Address", True),
+    "full_name": ("Full Name", False),
+    "role": ("Role (defaults to Teacher if blank)", False),
+    "division": ("Division", False),
+    "department": ("Department", False),
+    "supervisor_email": ("Supervisor Email", False),
+    "is_active": ("Active Status", False),
+}
 
 MODULE_PERMISSION_LABELS: dict[str, str] = {
     "insights": "Insights (Survey analytics, pivots, trends)",
@@ -174,7 +205,16 @@ class RoleAdmin(ModelAdmin):
         "is_system_default",
         "sort_order",
     )
-    list_filter = ("school", "data_scope", "mask_teacher_names", "is_system_default")
+    list_filter_submit = True
+    list_filter = (
+        ("school", AutocompleteSelectFilter),
+        "data_scope",
+        "mask_teacher_names",
+        "is_system_default",
+    )
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
     search_fields = ("name", "slug", "school__name")
     prepopulated_fields = {"slug": ("name",)}
     inlines = (RoleColumnPolicyInline,)
@@ -218,7 +258,16 @@ class RoleAdmin(ModelAdmin):
 class RoleColumnPolicyAdmin(ModelAdmin):
     form = RoleColumnPolicyAdminForm
     list_display = ("role", "school", "dataset_key", "hide_table", "hidden_columns_summary")
-    list_filter = ("school", "hide_table", "dataset_key")
+    list_filter_submit = True
+    list_filter = (
+        ("school", AutocompleteSelectFilter),
+        ("role", AutocompleteSelectFilter),
+        "hide_table",
+        "dataset_key",
+    )
+    list_select_related = ("school", "role")
+    list_per_page = 50
+    autocomplete_fields = ("school", "role")
     search_fields = ("role__name", "school__name", "dataset_key")
     fields = (
         "school",
@@ -236,7 +285,250 @@ class RoleColumnPolicyAdmin(ModelAdmin):
 
 @admin.register(SchoolMember)
 class SchoolMemberAdmin(ModelAdmin):
-    list_display = ("email", "full_name", "school", "role", "division", "department", "is_active")
-    list_filter = ("school", "role", "division", "department", "is_active")
+    list_display = (
+        "email",
+        "full_name",
+        "school",
+        "role",
+        "division",
+        "department",
+        "supervisor",
+        "is_active",
+    )
+    list_filter_submit = True
+    list_filter = (
+        ("school", AutocompleteSelectFilter),
+        ("role", AutocompleteSelectFilter),
+        ("division", AutocompleteSelectFilter),
+        ("department", AutocompleteSelectFilter),
+        "is_active",
+    )
+    list_select_related = ("school", "role", "division", "department", "supervisor")
+    list_per_page = 50
     search_fields = ("email", "full_name", "school__name", "role__name")
-    fields = ("school", "email", "full_name", "role", "division", "department", "user", "is_active")
+    autocomplete_fields = ("school", "role", "division", "department", "supervisor", "user")
+    fields = (
+        "school",
+        "email",
+        "full_name",
+        "role",
+        "division",
+        "department",
+        "supervisor",
+        "extra_attributes",
+        "user",
+        "is_active",
+    )
+
+    def get_urls(self):
+        custom = [
+            path(
+                "roster-table/",
+                self.admin_site.admin_view(self.roster_table_view),
+                name="rbac_schoolmember_roster_table",
+            ),
+            path(
+                "import-roster/",
+                self.admin_site.admin_view(self.import_roster_view),
+                name="rbac_schoolmember_import_roster",
+            ),
+            path(
+                "school-search/",
+                self.admin_site.admin_view(self.school_search_view),
+                name="rbac_schoolmember_school_search",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    def school_search_view(self, request: HttpRequest) -> JsonResponse:
+        q = (request.GET.get("q") or "").strip()
+        qs = School.objects.order_by("name")
+        if q:
+            qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q))
+        results = [{"id": str(s.id), "name": s.name, "slug": s.slug} for s in qs[:20]]
+        return JsonResponse({"results": results})
+
+    def _resolve_selected_school(self, request: HttpRequest) -> School | None:
+        school_id = (request.POST.get("school_id") or request.GET.get("school") or "").strip()
+        if not school_id:
+            return None
+        try:
+            return School.objects.filter(pk=school_id).first()
+        except ValueError:
+            return None
+
+    def _recent_schools(self, selected_school: School | None) -> list[School]:
+        schools = list(School.objects.order_by("name")[:25])
+        if selected_school is not None and all(s.id != selected_school.id for s in schools):
+            schools.insert(0, selected_school)
+        return schools
+
+    def roster_table_view(self, request: HttpRequest) -> HttpResponse:
+        selected_school = self._resolve_selected_school(request)
+        schools = self._recent_schools(selected_school)
+        search_query = (request.GET.get("q") or "").strip()
+        extra_columns: list[str] = []
+        rows: list[dict[str, object]] = []
+        total_count = 0
+        active_count = 0
+        page_obj = None
+
+        if selected_school is not None:
+            extra_columns = list(get_roster_extra_columns(selected_school))
+            base_qs = get_school_roster_members(school_id=selected_school.id)
+            total_count = base_qs.count()
+            active_count = base_qs.filter(is_active=True).count()
+            filtered_qs = base_qs
+            if search_query:
+                filtered_qs = filtered_qs.filter(
+                    Q(email__icontains=search_query)
+                    | Q(full_name__icontains=search_query)
+                    | Q(role__name__icontains=search_query)
+                    | Q(division__name__icontains=search_query)
+                    | Q(department__name__icontains=search_query)
+                    | Q(supervisor__email__icontains=search_query)
+                )
+
+            paginator = Paginator(filtered_qs, 50)
+            page_obj = paginator.get_page(request.GET.get("page") or 1)
+            page_members = list(page_obj.object_list)
+
+            for member in page_members:
+                attrs = member.extra_attributes if isinstance(member.extra_attributes, dict) else {}
+                for key in attrs:
+                    if key not in extra_columns:
+                        extra_columns.append(key)
+            for member in page_members:
+                attrs = member.extra_attributes if isinstance(member.extra_attributes, dict) else {}
+                extra_vals = [attrs.get(col, "") for col in extra_columns]
+                rows.append({"member": member, "extra_values": extra_vals})
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Staff Roster",
+            "schools": schools,
+            "has_schools": School.objects.exists(),
+            "selected_school": selected_school,
+            "search_query": search_query,
+            "total_count": total_count,
+            "active_count": active_count,
+            "extra_columns": extra_columns,
+            "rows": rows,
+            "page_obj": page_obj,
+            "import_url": reverse("admin:rbac_schoolmember_import_roster"),
+            "school_search_url": reverse("admin:rbac_schoolmember_school_search"),
+        }
+        return render(request, "admin/rbac/schoolmember/roster_table.html", context)
+
+    def import_roster_view(self, request: HttpRequest) -> HttpResponse:
+        selected_school = self._resolve_selected_school(request)
+        schools = self._recent_schools(selected_school)
+        preview: dict[str, object] | None = None
+        import_token = ""
+        error_message = ""
+
+        if request.method == "POST":
+            step = request.POST.get("step", "upload")
+            if selected_school is None:
+                error_message = "Please select a school first."
+            elif step == "upload":
+                uploaded = request.FILES.get("roster_file")
+                if uploaded is None:
+                    error_message = "Please choose a .csv or .xlsx file to upload."
+                else:
+                    file_bytes = uploaded.read()
+                    filename = uploaded.name or ""
+                    try:
+                        preview = preview_roster_import(
+                            school=selected_school,
+                            file_bytes=file_bytes,
+                            filename=filename,
+                        )
+                    except RuleViolation as exc:
+                        error_message = exc.message
+                    else:
+                        import_token = uuid.uuid4().hex
+                        cache.set(
+                            f"{ROSTER_IMPORT_CACHE_PREFIX}{import_token}",
+                            {
+                                "school_id": str(selected_school.id),
+                                "filename": filename,
+                                "file_b64": base64.b64encode(file_bytes).decode("ascii"),
+                            },
+                            timeout=ROSTER_IMPORT_CACHE_TTL,
+                        )
+            elif step in {"preview", "commit"}:
+                import_token = request.POST.get("import_token", "").strip()
+                cache_key = f"{ROSTER_IMPORT_CACHE_PREFIX}{import_token}"
+                cached = cache.get(cache_key) if import_token else None
+                if not isinstance(cached, dict) or cached.get("school_id") != str(
+                    selected_school.id
+                ):
+                    error_message = (
+                        "Import preview expired or already committed. Please upload the file again."
+                    )
+                    import_token = ""
+                else:
+                    file_bytes = base64.b64decode(cached["file_b64"])
+                    filename = cached["filename"]
+                    mapping = {
+                        field: (request.POST.get(f"map_{field}") or None)
+                        for field in CORE_ROSTER_FIELDS
+                    }
+                    try:
+                        if step == "preview":
+                            preview = preview_roster_import(
+                                school=selected_school,
+                                file_bytes=file_bytes,
+                                filename=filename,
+                                column_mapping=mapping,
+                            )
+                        else:
+                            result = commit_roster_import(
+                                school=selected_school,
+                                file_bytes=file_bytes,
+                                filename=filename,
+                                column_mapping=mapping,
+                            )
+                            cache.delete(cache_key)
+                            messages.success(
+                                request,
+                                (
+                                    f"Roster imported for {selected_school.name}: "
+                                    f"{result['created']} created, {result['updated']} updated, "
+                                    f"{result['skipped']} skipped, "
+                                    f"{result['supervisors_linked']} supervisor(s) linked."
+                                ),
+                            )
+                            roster_url = reverse("admin:rbac_schoolmember_roster_table")
+                            return redirect(f"{roster_url}?school={selected_school.id}")
+                    except RuleViolation as exc:
+                        error_message = exc.message
+
+        mapping_rows: list[dict[str, object]] = []
+        if preview is not None:
+            col_map = preview["column_mapping"]
+            if isinstance(col_map, dict):
+                mapping_rows = [
+                    {
+                        "field": field,
+                        "label": CORE_FIELD_LABELS[field][0],
+                        "required": CORE_FIELD_LABELS[field][1],
+                        "selected": col_map.get(field) or "",
+                    }
+                    for field in CORE_ROSTER_FIELDS
+                ]
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Import Staff Roster",
+            "schools": schools,
+            "selected_school": selected_school,
+            "preview": preview,
+            "mapping_rows": mapping_rows,
+            "import_token": import_token,
+            "error_message": error_message,
+            "roster_url": reverse("admin:rbac_schoolmember_roster_table"),
+            "school_search_url": reverse("admin:rbac_schoolmember_school_search"),
+        }
+        return render(request, "admin/rbac/schoolmember/import_roster.html", context)

@@ -1,0 +1,363 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <!-- Top Bar + Step Indicator -->
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3 text-sm">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold {% if not preview %}bg-primary-600 text-white{% else %}bg-emerald-600 text-white{% endif %}">
+          {% if preview %}✓{% else %}1{% endif %}
+        </span>
+        <span class="font-medium {% if not preview %}text-base-900 dark:text-base-100{% else %}text-base-500 dark:text-base-400{% endif %}">
+          Upload File
+        </span>
+      </div>
+      <span class="text-base-300 dark:text-base-700">/</span>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold {% if preview %}bg-primary-600 text-white{% else %}bg-base-200 dark:bg-base-800 text-base-500{% endif %}">
+          2
+        </span>
+        <span class="font-medium {% if preview %}text-base-900 dark:text-base-100{% else %}text-base-500 dark:text-base-400{% endif %}">
+          Review &amp; Map Columns
+        </span>
+      </div>
+      <span class="text-base-300 dark:text-base-700">/</span>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold bg-base-200 dark:bg-base-800 text-base-500">
+          3
+        </span>
+        <span class="font-medium text-base-500 dark:text-base-400">Commit to School</span>
+      </div>
+    </div>
+
+    <a
+      href="{{ roster_url }}{% if selected_school %}?school={{ selected_school.id }}{% endif %}"
+      class="inline-flex items-center gap-1.5 text-sm font-medium text-base-600 dark:text-base-300 hover:text-primary-600 dark:hover:text-primary-400"
+    >
+      <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+      View Staff Roster
+    </a>
+  </div>
+
+  {% if error_message %}
+    <div class="flex items-start gap-3 p-4 rounded-default border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200 text-sm">
+      <span class="material-symbols-outlined text-red-600 dark:text-red-400 text-[20px]">error</span>
+      <div>{{ error_message }}</div>
+    </div>
+  {% endif %}
+
+  <!-- Step 1: Upload Card -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <form
+      method="post"
+      enctype="multipart/form-data"
+      class="lg:col-span-2 flex flex-col gap-5 bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-6 shadow-xs"
+    >
+      {% csrf_token %}
+      <input type="hidden" name="step" value="upload" />
+
+      <div>
+        <h2 class="text-base font-semibold text-base-900 dark:text-base-100">
+          Upload Staff Roster (.csv or .xlsx)
+        </h2>
+        <p class="text-sm text-base-500 dark:text-base-400 mt-1">
+          Select the target school and upload its roster spreadsheet. Core columns are auto-mapped and any extra school-specific columns are preserved automatically.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-1.5 max-w-md">
+        <label for="import-school-search" class="text-xs font-semibold uppercase tracking-wide text-base-600 dark:text-base-400">
+          Target School (search across all schools)
+        </label>
+        <input type="hidden" id="school_id" name="school_id" value="{% if selected_school %}{{ selected_school.id }}{% endif %}" />
+        <div class="relative">
+          <input
+            id="import-school-search"
+            type="text"
+            autocomplete="off"
+            value="{% if selected_school %}{{ selected_school.name }}{% endif %}"
+            placeholder="Type school name or slug..."
+            class="w-full border border-base-300 dark:border-base-700 rounded-default px-3 py-2.5 text-sm font-medium bg-white dark:bg-base-900 text-base-900 dark:text-base-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          />
+          <div
+            id="import-school-results"
+            class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white dark:bg-base-900 border border-base-200 dark:border-base-700 rounded-default shadow-lg"
+          ></div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="roster_file" class="text-xs font-semibold uppercase tracking-wide text-base-600 dark:text-base-400">
+          Roster File
+        </label>
+        <label
+          for="roster_file"
+          class="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-base-300 dark:border-base-700 hover:border-primary-500 dark:hover:border-primary-400 rounded-default p-8 text-center cursor-pointer bg-base-50/60 dark:bg-base-800/40 transition-colors"
+        >
+          <span class="material-symbols-outlined text-3xl text-primary-600 dark:text-primary-400">cloud_upload</span>
+          <span id="roster-file-label" class="text-sm font-medium text-base-800 dark:text-base-200">
+            Click to choose a .csv or .xlsx file
+          </span>
+          <span class="text-xs text-base-500 dark:text-base-400">
+            UTF-8 CSV or Excel Workbook (.xlsx) &middot; Idempotent upsert by school + email
+          </span>
+          <input
+            id="roster_file"
+            type="file"
+            name="roster_file"
+            accept=".csv,.xlsx"
+            required
+            class="sr-only"
+            onchange="document.getElementById('roster-file-label').textContent = this.files[0] ? this.files[0].name : 'Click to choose a .csv or .xlsx file';"
+          />
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2 border-t border-base-200 dark:border-base-800">
+        <button
+          type="submit"
+          class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-default bg-primary-600 text-white hover:bg-primary-700 shadow-xs cursor-pointer transition-colors"
+        >
+          <span class="material-symbols-outlined text-[18px]">preview</span>
+          Preview &amp; Auto-Map
+        </button>
+      </div>
+    </form>
+
+    <!-- Guide Card -->
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-6 shadow-xs flex flex-col gap-4">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary-600 dark:text-primary-400">info</span>
+        <h3 class="text-sm font-semibold text-base-900 dark:text-base-100">How Roster Import Works</h3>
+      </div>
+      <ul class="text-xs text-base-600 dark:text-base-300 space-y-2.5 leading-relaxed">
+        <li><strong class="text-base-900 dark:text-base-100">Fuzzy Auto-Mapping:</strong> Recognizes headers like <em>Email Address</em>, <em>Teacher Name</em>, <em>Dept</em>, <em>Reports To</em>, etc.</li>
+        <li><strong class="text-base-900 dark:text-base-100">Zero Data Loss:</strong> Any extra columns (e.g. Employee ID, Room, Tenure) are stored per school in <code>extra_attributes</code> and appear automatically in that school's Roster Table.</li>
+        <li><strong class="text-base-900 dark:text-base-100">Safe Defaults:</strong> Blank roles default to that school's <strong>Teacher</strong> role (least privilege). Unknown roles are skipped with a warning.</li>
+        <li><strong class="text-base-900 dark:text-base-100">Atomic &amp; Idempotent:</strong> Re-uploading updates existing staff in place with zero duplicates and links supervisors on pass 2.</li>
+      </ul>
+    </div>
+  </div>
+
+  {% if preview and import_token %}
+    <!-- Step 2: Preview, Mapping & Commit -->
+    <form
+      method="post"
+      class="flex flex-col gap-6 bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-6 shadow-xs"
+    >
+      {% csrf_token %}
+      <input type="hidden" name="school_id" value="{{ selected_school.id }}" />
+      <input type="hidden" name="import_token" value="{{ import_token }}" />
+
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-base-200 dark:border-base-800 pb-4">
+        <div>
+          <h2 class="text-base font-semibold text-base-900 dark:text-base-100">
+            Step 2: Confirm Mapping &amp; Commit &mdash; {{ selected_school.name }}
+          </h2>
+          <p class="text-xs text-base-500 dark:text-base-400 mt-0.5">File: {{ preview.filename }}</p>
+        </div>
+        <div class="flex gap-2">
+          <button
+            type="submit"
+            name="step"
+            value="preview"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-default border border-base-300 dark:border-base-700 bg-base-50 dark:bg-base-800 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-700 cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[18px]">refresh</span>
+            Refresh Preview
+          </button>
+          <button
+            type="submit"
+            name="step"
+            value="commit"
+            class="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium rounded-default bg-primary-600 text-white hover:bg-primary-700 shadow-xs cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[18px]">check_circle</span>
+            Commit Roster Import
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="flex flex-wrap gap-4">
+        <div class="flex-1 min-w-[140px] border border-base-200 dark:border-base-800 rounded-default p-3.5">
+          <p class="text-xs text-base-500 dark:text-base-400">Total Rows</p>
+          <p class="text-xl font-semibold text-base-900 dark:text-base-100 mt-0.5">{{ preview.total_rows }}</p>
+        </div>
+        <div class="flex-1 min-w-[140px] border border-base-200 dark:border-base-800 rounded-default p-3.5">
+          <p class="text-xs text-base-500 dark:text-base-400">Ready to Import</p>
+          <p class="text-xl font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">{{ preview.valid_rows }}</p>
+        </div>
+        <div class="flex-1 min-w-[140px] border border-base-200 dark:border-base-800 rounded-default p-3.5">
+          <p class="text-xs text-base-500 dark:text-base-400">Will Skip</p>
+          <p class="text-xl font-semibold {% if preview.skipped_rows %}text-amber-600 dark:text-amber-400{% else %}text-base-900 dark:text-base-100{% endif %} mt-0.5">
+            {{ preview.skipped_rows }}
+          </p>
+        </div>
+        <div class="flex-1 min-w-[140px] border border-base-200 dark:border-base-800 rounded-default p-3.5">
+          <p class="text-xs text-base-500 dark:text-base-400">Extra Columns</p>
+          <p class="text-xl font-semibold text-primary-600 dark:text-primary-400 mt-0.5">{{ preview.extra_columns|length }}</p>
+        </div>
+      </div>
+
+      <!-- Column Mapping Grid -->
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wide text-base-500 dark:text-base-400 mb-3">
+          Core Field Mapping
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {% for item in mapping_rows %}
+            <div class="flex items-center justify-between gap-3 p-3 rounded-default border border-base-200 dark:border-base-800 bg-base-50/50 dark:bg-base-800/40">
+              <div class="flex flex-col">
+                <label for="map_{{ item.field }}" class="text-sm font-medium text-base-900 dark:text-base-100">
+                  {{ item.label }}
+                  {% if item.required %}<span class="text-red-500">*</span>{% endif %}
+                </label>
+                <span class="text-[11px] {% if item.selected %}text-emerald-600 dark:text-emerald-400{% else %}text-base-400{% endif %}">
+                  {% if item.selected %}Mapped{% else %}Not mapped{% endif %}
+                </span>
+              </div>
+              <select
+                id="map_{{ item.field }}"
+                name="map_{{ item.field }}"
+                class="border border-base-300 dark:border-base-700 rounded-default px-2.5 py-1.5 text-sm bg-white dark:bg-base-900 text-base-900 dark:text-base-100 min-w-[170px]"
+              >
+                <option value="">— Not mapped —</option>
+                {% for header in preview.headers %}
+                  <option value="{{ header }}" {% if item.selected == header %}selected{% endif %}>
+                    {{ header }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Extra Columns Chips -->
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-xs font-semibold uppercase tracking-wide text-base-500 dark:text-base-400 mr-1">
+          Preserved Extra Columns:
+        </span>
+        {% if preview.extra_columns %}
+          {% for col in preview.extra_columns %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-50 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800">
+              {{ col }}
+            </span>
+          {% endfor %}
+        {% else %}
+          <span class="text-xs text-base-400">None</span>
+        {% endif %}
+      </div>
+
+      {% if preview.warnings %}
+        <div class="p-4 rounded-default border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-sm">
+          <div class="flex items-center gap-2 font-semibold mb-1.5">
+            <span class="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">warning</span>
+            Validation Warnings ({{ preview.warnings|length }})
+          </div>
+          <ul class="list-disc pl-5 space-y-1 text-xs">
+            {% for w in preview.warnings|slice:":20" %}
+              <li>{{ w.message }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <!-- Sample Rows Preview Table -->
+      <div class="overflow-x-auto border border-base-200 dark:border-base-800 rounded-default">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead class="bg-base-50 dark:bg-base-800 border-b border-base-200 dark:border-base-700 uppercase tracking-wide text-base-500 dark:text-base-400">
+            <tr>
+              <th class="px-3 py-2.5">Row</th>
+              <th class="px-3 py-2.5">Email</th>
+              <th class="px-3 py-2.5">Full Name</th>
+              <th class="px-3 py-2.5">Role</th>
+              <th class="px-3 py-2.5">Division</th>
+              <th class="px-3 py-2.5">Department</th>
+              <th class="px-3 py-2.5">Supervisor</th>
+              <th class="px-3 py-2.5">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-base-200 dark:divide-base-800">
+            {% for r in preview.sample_rows %}
+              <tr class="hover:bg-base-50 dark:hover:bg-base-800/50">
+                <td class="px-3 py-2 text-base-500">{{ r.row_number }}</td>
+                <td class="px-3 py-2 font-medium text-base-900 dark:text-base-100">{{ r.email|default:"—" }}</td>
+                <td class="px-3 py-2 text-base-700 dark:text-base-300">{{ r.full_name|default:"—" }}</td>
+                <td class="px-3 py-2 text-base-700 dark:text-base-300">{{ r.role|default:"—" }}</td>
+                <td class="px-3 py-2 text-base-600 dark:text-base-400">{{ r.division|default:"—" }}</td>
+                <td class="px-3 py-2 text-base-600 dark:text-base-400">{{ r.department|default:"—" }}</td>
+                <td class="px-3 py-2 text-base-600 dark:text-base-400">{{ r.supervisor_email|default:"—" }}</td>
+                <td class="px-3 py-2">
+                  {% if r.will_skip %}
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">Skip</span>
+                  {% else %}
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">Import</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  const input = document.getElementById("import-school-search");
+  const hidden = document.getElementById("school_id");
+  const box = document.getElementById("import-school-results");
+  if (!input || !hidden || !box) return;
+  const searchUrl = "{{ school_search_url }}";
+  let timer = null;
+
+  function render(items) {
+    box.innerHTML = "";
+    if (!items.length) {
+      box.innerHTML = '<div class="px-3 py-2 text-xs text-base-400">No matching schools</div>';
+    } else {
+      items.forEach((s) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "w-full text-left px-3 py-2 text-sm hover:bg-base-100 dark:hover:bg-base-800 flex items-center justify-between gap-2";
+        const nameEl = document.createElement("span");
+        nameEl.className = "font-medium";
+        nameEl.textContent = s.name;
+        const slugEl = document.createElement("span");
+        slugEl.className = "text-xs text-base-400";
+        slugEl.textContent = s.slug;
+        btn.append(nameEl, slugEl);
+        btn.onclick = () => {
+          hidden.value = s.id;
+          input.value = s.name;
+          box.classList.add("hidden");
+        };
+        box.appendChild(btn);
+      });
+    }
+    box.classList.remove("hidden");
+  }
+
+  function fetchSchools(q) {
+    fetch(`${searchUrl}?q=${encodeURIComponent(q)}`, { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((d) => render(d.results || []))
+      .catch(() => {});
+  }
+
+  input.addEventListener("focus", () => fetchSchools(input.value.trim()));
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fetchSchools(input.value.trim()), 180);
+  });
+  document.addEventListener("click", (e) => {
+    if (!box.contains(e.target) && e.target !== input) box.classList.add("hidden");
+  });
+})();
+</script>
+{% endblock %}

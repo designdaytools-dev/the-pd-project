@@ -2,7 +2,10 @@ from zoneinfo import available_timezones
 
 from django import forms
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
+from unfold.contrib.filters.admin import AutocompleteSelectFilter
 from unfold.widgets import (
     UnfoldAdminSelect2Widget,
     UnfoldAdminTextInputWidget,
@@ -184,6 +187,7 @@ class SchoolAdmin(ModelAdmin):
         "onboarding_status",
         "sso_provider",
         "is_active",
+        "roster_actions",
         "created_at",
     )
     list_filter = ("is_active", "engine_version", "onboarding_status", "sso_provider")
@@ -232,6 +236,19 @@ class SchoolAdmin(ModelAdmin):
             count += 1
         self.message_user(request, f"Seeded default RBAC roles for {count} school(s).")
 
+    @admin.display(description="Staff Roster")
+    def roster_actions(self, obj: School) -> str:
+        roster_url = f"{reverse('admin:rbac_schoolmember_roster_table')}?school={obj.id}"
+        import_url = f"{reverse('admin:rbac_schoolmember_import_roster')}?school={obj.id}"
+        return format_html(
+            '<a href="{}" class="text-primary-600 dark:text-primary-400 font-medium '
+            'hover:underline">View Roster</a>'
+            " &middot; "
+            '<a href="{}" class="text-base-600 dark:text-base-300 hover:underline">Import</a>',
+            roster_url,
+            import_url,
+        )
+
     def save_formset(self, request, form, formset, change: bool) -> None:
         super().save_formset(request, form, formset, change)
         if isinstance(form.instance, School):
@@ -246,7 +263,11 @@ class SchoolAdmin(ModelAdmin):
 @admin.register(SchoolDomain)
 class SchoolDomainAdmin(ModelAdmin):
     list_display = ("domain", "school", "is_primary", "is_verified", "created_at")
-    list_filter = ("is_primary", "is_verified")
+    list_filter_submit = True
+    list_filter = (("school", AutocompleteSelectFilter), "is_primary", "is_verified")
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
     search_fields = ("domain", "school__name")
 
     def save_model(self, request, obj: SchoolDomain, form, change: bool) -> None:
@@ -262,19 +283,31 @@ class SchoolDomainAdmin(ModelAdmin):
 @admin.register(Division)
 class DivisionAdmin(ModelAdmin):
     list_display = ("name", "school", "is_active")
-    list_filter = ("school", "is_active")
+    list_filter_submit = True
+    list_filter = (("school", AutocompleteSelectFilter), "is_active")
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
     search_fields = ("name", "school__name")
 
 
 @admin.register(Department)
 class DepartmentAdmin(ModelAdmin):
     list_display = ("name", "school", "is_active")
-    list_filter = ("school", "is_active")
+    list_filter_submit = True
+    list_filter = (("school", AutocompleteSelectFilter), "is_active")
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
     search_fields = ("name", "school__name")
 
 
 @admin.register(AcademicTerm)
 class AcademicTermAdmin(ModelAdmin):
     list_display = ("name", "school", "start_date", "end_date", "is_current", "is_active")
-    list_filter = ("school", "is_current", "is_active")
+    list_filter_submit = True
+    list_filter = (("school", AutocompleteSelectFilter), "is_current", "is_active")
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
     search_fields = ("name", "school__name")

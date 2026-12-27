@@ -16,6 +16,7 @@ ALLOWED_HOSTS = [
 
 INSTALLED_APPS = [
     "unfold",
+    "unfold.contrib.filters",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -135,6 +136,22 @@ UNFOLD = {
                         "title": "Academic Terms",
                         "icon": "calendar_month",
                         "link": "/admin/schools/academicterm/",
+                    },
+                    {
+                        "title": "Staff Roster",
+                        "icon": "table_view",
+                        "link": "/admin/rbac/schoolmember/roster-table/",
+                    },
+                ],
+            },
+            {
+                "title": "Data Imports",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Import Staff Roster",
+                        "icon": "upload_file",
+                        "link": "/admin/rbac/schoolmember/import-roster/",
                     },
                 ],
             },

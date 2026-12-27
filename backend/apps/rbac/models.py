@@ -191,6 +191,14 @@ class SchoolMember(models.Model):
         on_delete=models.SET_NULL,
         related_name="members",
     )
+    supervisor = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="direct_reports",
+    )
+    extra_attributes = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -208,6 +216,7 @@ class SchoolMember(models.Model):
             models.Index(fields=["school", "role"]),
             models.Index(fields=["school", "department"]),
             models.Index(fields=["school", "division"]),
+            models.Index(fields=["school", "supervisor"]),
         ]
 
     def clean(self) -> None:
@@ -219,6 +228,13 @@ class SchoolMember(models.Model):
             errors["division"] = "Division must belong to the same school."
         if self.department_id and self.school_id and self.department.school_id != self.school_id:
             errors["department"] = "Department must belong to the same school."
+        if self.supervisor_id:
+            if self.id and self.supervisor_id == self.id:
+                errors["supervisor"] = "A member cannot be their own supervisor."
+            elif self.school_id and self.supervisor.school_id != self.school_id:
+                errors["supervisor"] = "Supervisor must belong to the same school."
+        if not isinstance(self.extra_attributes, dict):
+            errors["extra_attributes"] = "Extra attributes must be a JSON object."
         if errors:
             raise ValidationError(errors)
 

@@ -113,3 +113,59 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
       "detail": "No active school is configured for this domain."
     }
     ```
+
+---
+
+### `GET /api/v1/roster/members`
+
+- **Auth & RBAC:** Django session auth (`django_auth`) + active `SchoolMember` on `request.school`. Enforces `can_view_table(member, "roster")`, `scope_queryset` (`school_id` + `OWN`/`DEPARTMENT`/`DIVISION`/`SCHOOL`), `apply_table_policy` (strips `hidden_columns` on both core fields and `extra_attributes`, plus `hidden_row_rules`), and `mask_teacher_identity` when `role.mask_teacher_names` or `school.feature_flags["deidentified_mode"]` is enabled.
+- **Query Params:** `page` (default `1`), `page_size` (default `50`, max `200`), `search` (optional SQL filter across email, full_name, role, division, department).
+- **Responses:**
+  - `200 OK`:
+    ```json
+    {
+      "total": 22,
+      "page": 1,
+      "page_size": 50,
+      "columns": ["email", "full_name", "role", "division", "department", "supervisor_email", "is_active"],
+      "extra_columns": ["Employee ID", "Hire Year"],
+      "members": [
+        {
+          "id": "b6d9f3e2-...",
+          "email": "teacher@school.edu",
+          "full_name": "Jane Doe",
+          "role": "Teacher",
+          "division": "Upper School",
+          "department": "Math",
+          "supervisor_email": "chair@school.edu",
+          "is_active": true,
+          "extra_attributes": {
+            "Employee ID": "E-101",
+            "Hire Year": "2022"
+          }
+        }
+      ]
+    }
+    ```
+  - `401 Unauthorized` (not signed in), `403 Forbidden` (no active membership in `request.school` or `roster` table hidden), `404 Not Found` (unknown domain).
+
+---
+
+### `POST /api/v1/roster/import/preview`
+
+- **Auth & RBAC:** Django session auth + active `SchoolMember` on `request.school` with `manage_roster` module permission.
+- **Request:** `multipart/form-data` with:
+  - `file` (required): `.csv` (UTF-8) or `.xlsx` workbook.
+  - `column_mapping` (optional): JSON object mapping core fields (`email`, `full_name`, `role`, `division`, `department`, `supervisor_email`, `is_active`) to uploaded header names or `null`.
+- **Behavior:** Auto-maps fuzzy headers, classifies unmapped headers as `extra_columns`, validates rows (invalid/duplicate email, blank role defaulting to `Teacher`, unknown role skip, self/unknown supervisor), and returns up to 25 sample rows without writing to the database.
+- **Responses:** `200 OK` (`RosterImportPreviewOut`), `400 Bad Request` (empty/corrupt/unsupported file or invalid `column_mapping`), `403 Forbidden`, `404 Not Found`.
+
+---
+
+### `POST /api/v1/roster/import/commit`
+
+- **Auth & RBAC:** Django session auth + active `SchoolMember` on `request.school` with `manage_roster` module permission.
+- **Request:** Same `multipart/form-data` (`file` + optional `column_mapping`) as `/import/preview`.
+- **Behavior:** Runs inside `@transaction.atomic()` with `School.objects.select_for_update()`. Auto-creates missing `Division`/`Department` per school, upserts `SchoolMember` idempotently by `(school, email)` with unmapped columns stored in `extra_attributes`, links `supervisor` on pass 2 (same-school only), persists discovered extra column keys on `School.extra_config["roster_extra_columns"]`, and advances `onboarding_status` from `setup` to `roster_imported`.
+- **Admin Preview Cache:** The Django Unfold Admin 2-step import flow (`/admin/rbac/schoolmember/import-roster/`) temporarily caches uploaded bytes in Valkey under `roster:import:preview:<token>` (TTL `900s`, deleted on commit so commits are single-use).
+- **Responses:** `200 OK` (`{created, updated, skipped, divisions_created, departments_created, supervisors_linked, extra_columns, warnings}`), `400 Bad Request`, `403 Forbidden`, `404 Not Found`.

@@ -103,9 +103,16 @@ def _matches_row_rule(row: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
     field = rule.get("field")
     op = rule.get("op")
     expected = rule.get("value")
-    if not isinstance(field, str) or field not in row:
+    if not isinstance(field, str):
         return False
-    actual = row[field]
+    if field in row:
+        actual = row[field]
+    else:
+        extra = row.get("extra_attributes")
+        if isinstance(extra, Mapping) and field in extra:
+            actual = extra[field]
+        else:
+            return False
     if op == "eq":
         return bool(actual == expected)
     if op == "neq":
@@ -136,7 +143,14 @@ def apply_table_policy(
     for row in rows:
         if any(_matches_row_rule(row, rule) for rule in policy.hidden_row_rules):
             continue
-        cleaned = {k: v for k, v in row.items() if k not in policy.hidden_columns}
+        cleaned: dict[str, Any] = {}
+        for k, v in row.items():
+            if k in policy.hidden_columns:
+                continue
+            if k == "extra_attributes" and isinstance(v, Mapping):
+                cleaned[k] = {ek: ev for ek, ev in v.items() if ek not in policy.hidden_columns}
+            else:
+                cleaned[k] = v
         result.append(cleaned)
     return result
 
