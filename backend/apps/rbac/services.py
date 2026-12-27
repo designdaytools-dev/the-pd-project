@@ -173,6 +173,8 @@ def validate_member_tenant_links(
     role: Role,
     division: Division | None = None,
     department: Department | None = None,
+    supervisor: SchoolMember | None = None,
+    member_id: Any = None,
 ) -> None:
     if role.school_id != school.id:
         raise RuleViolation("Role must belong to the same school.", code="cross_tenant_role")
@@ -186,6 +188,17 @@ def validate_member_tenant_links(
             "Department must belong to the same school.",
             code="cross_tenant_department",
         )
+    if supervisor is not None:
+        if supervisor.school_id != school.id:
+            raise RuleViolation(
+                "Supervisor must belong to the same school.",
+                code="cross_tenant_supervisor",
+            )
+        if member_id is not None and supervisor.id == member_id:
+            raise RuleViolation(
+                "A member cannot be their own supervisor.",
+                code="self_supervisor",
+            )
 
 
 @transaction.atomic
@@ -197,29 +210,38 @@ def upsert_school_member(
     full_name: str = "",
     division: Division | None = None,
     department: Department | None = None,
+    supervisor: SchoolMember | None = None,
+    extra_attributes: dict[str, Any] | None = None,
     user: AbstractBaseUser | None = None,
     is_active: bool = True,
 ) -> SchoolMember:
+    normalized = normalize_email(email)
+    if not normalized:
+        raise RuleViolation("Email is required.", code="invalid_email")
+    existing = SchoolMember.objects.filter(school=school, email=normalized).first()
     validate_member_tenant_links(
         school=school,
         role=role,
         division=division,
         department=department,
+        supervisor=supervisor,
+        member_id=existing.id if existing else None,
     )
-    normalized = normalize_email(email)
-    if not normalized:
-        raise RuleViolation("Email is required.", code="invalid_email")
+    defaults: dict[str, Any] = {
+        "role": role,
+        "full_name": full_name.strip(),
+        "division": division,
+        "department": department,
+        "supervisor": supervisor,
+        "user": user,
+        "is_active": is_active,
+    }
+    if extra_attributes is not None:
+        defaults["extra_attributes"] = dict(extra_attributes)
     member, _ = SchoolMember.objects.update_or_create(
         school=school,
         email=normalized,
-        defaults={
-            "role": role,
-            "full_name": full_name.strip(),
-            "division": division,
-            "department": department,
-            "user": user,
-            "is_active": is_active,
-        },
+        defaults=defaults,
     )
     return member
 

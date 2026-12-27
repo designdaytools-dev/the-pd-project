@@ -1,0 +1,347 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <!-- Header & Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 shadow-xs">
+    <form id="roster-filter-form" method="get" class="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+      <div class="relative flex items-center gap-2">
+        <label for="school-search-input" class="text-xs font-semibold uppercase tracking-wide text-base-500 dark:text-base-400">
+          School
+        </label>
+        <input type="hidden" id="school-id-input" name="school" value="{% if selected_school %}{{ selected_school.id }}{% endif %}" />
+        <div class="relative min-w-[220px]">
+          <input
+            id="school-search-input"
+            type="text"
+            autocomplete="off"
+            value="{% if selected_school %}{{ selected_school.name }}{% endif %}"
+            placeholder="Type to search schools..."
+            class="w-full border border-base-300 dark:border-base-700 rounded-default px-3 py-2 text-sm font-medium bg-white dark:bg-base-900 text-base-900 dark:text-base-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          />
+          <div
+            id="school-search-results"
+            class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white dark:bg-base-900 border border-base-200 dark:border-base-700 rounded-default shadow-lg"
+          ></div>
+        </div>
+      </div>
+
+      <div class="relative flex-1 max-w-sm">
+        <span class="material-symbols-outlined text-base text-base-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+          search
+        </span>
+        <input
+          type="text"
+          name="q"
+          value="{{ search_query }}"
+          placeholder="Search name, email, role, dept, or extra columns..."
+          class="w-full border border-base-300 dark:border-base-700 rounded-default pl-9 pr-3 py-2 text-sm bg-white dark:bg-base-900 text-base-900 dark:text-base-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-default border border-base-300 dark:border-base-700 bg-base-50 dark:bg-base-800 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-700 cursor-pointer"
+      >
+        Filter
+      </button>
+
+      {% if search_query and selected_school %}
+        <a
+          href="?school={{ selected_school.id }}"
+          class="text-xs font-medium text-base-500 hover:text-base-800 dark:hover:text-base-200 underline"
+        >
+          Clear
+        </a>
+      {% endif %}
+    </form>
+
+    {% if selected_school %}
+      <a
+        href="{{ import_url }}?school={{ selected_school.id }}"
+        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-default bg-primary-600 text-white hover:bg-primary-700 shadow-xs transition-colors"
+      >
+        <span class="material-symbols-outlined text-[18px]">upload_file</span>
+        Import Roster
+      </a>
+    {% endif %}
+  </div>
+
+  <!-- Loading Skeleton (shown while switching schools or filtering) -->
+  <div id="roster-loading-skeleton" class="hidden flex-col gap-6" aria-busy="true" aria-label="Loading staff roster">
+    <div class="flex flex-wrap gap-4">
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 animate-pulse">
+        <div class="h-3 w-20 bg-base-200 dark:bg-base-800 rounded"></div>
+        <div class="h-7 w-14 bg-base-200 dark:bg-base-800 rounded mt-2"></div>
+      </div>
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 animate-pulse">
+        <div class="h-3 w-24 bg-base-200 dark:bg-base-800 rounded"></div>
+        <div class="h-7 w-14 bg-base-200 dark:bg-base-800 rounded mt-2"></div>
+      </div>
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 animate-pulse">
+        <div class="h-3 w-36 bg-base-200 dark:bg-base-800 rounded"></div>
+        <div class="h-7 w-12 bg-base-200 dark:bg-base-800 rounded mt-2"></div>
+      </div>
+    </div>
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 space-y-3 animate-pulse">
+      <div class="h-4 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+      <div class="h-8 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+      <div class="h-8 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+      <div class="h-8 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+      <div class="h-8 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+      <div class="h-8 w-full bg-base-100 dark:bg-base-800 rounded"></div>
+    </div>
+  </div>
+
+  <div id="roster-content" class="flex flex-col gap-6">
+  {% if selected_school %}
+    <!-- Summary KPI Strip -->
+    <div class="flex flex-wrap gap-4">
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 shadow-xs">
+        <p class="text-xs font-medium uppercase tracking-wide text-base-500 dark:text-base-400">Total Staff</p>
+        <p class="text-2xl font-semibold text-base-900 dark:text-base-100 mt-0.5">{{ total_count }}</p>
+      </div>
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 shadow-xs">
+        <p class="text-xs font-medium uppercase tracking-wide text-base-500 dark:text-base-400">Active Members</p>
+        <p class="text-2xl font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">{{ active_count }}</p>
+      </div>
+      <div class="flex-1 min-w-[180px] bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default px-4 py-3 shadow-xs">
+        <p class="text-xs font-medium uppercase tracking-wide text-base-500 dark:text-base-400">School-Specific Extra Columns</p>
+        <p class="text-2xl font-semibold text-primary-600 dark:text-primary-400 mt-0.5">{{ extra_columns|length }}</p>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if not selected_school %}
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-12 text-center shadow-xs">
+      <span class="material-symbols-outlined text-4xl text-primary-600 dark:text-primary-400">school</span>
+      {% if has_schools %}
+        <h3 class="text-base font-semibold text-base-900 dark:text-base-100 mt-3">Select a school to view its Staff Roster</h3>
+        <p class="text-sm text-base-500 dark:text-base-400 mt-1 max-w-md mx-auto">
+          Use the <strong>School</strong> search box above to choose a school. Only that school&rsquo;s staff, roles, and school-specific extra columns will be loaded.
+        </p>
+        <div class="mt-5">
+          <button
+            type="button"
+            onclick="document.getElementById('school-search-input').focus();"
+            class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-default bg-primary-600 text-white hover:bg-primary-700 cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[18px]">search</span>
+            Choose a School
+          </button>
+        </div>
+      {% else %}
+        <h3 class="text-base font-semibold text-base-900 dark:text-base-100 mt-3">No schools configured yet</h3>
+        <p class="text-sm text-base-500 dark:text-base-400 mt-1">Create a school under Schools &amp; Tenancy before importing a staff roster.</p>
+      {% endif %}
+    </div>
+  {% elif not rows %}
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-10 text-center">
+      <span class="material-symbols-outlined text-4xl text-base-400">groups</span>
+      <h3 class="text-base font-semibold text-base-900 dark:text-base-100 mt-2">
+        {% if search_query %}No matching staff members{% else %}No staff roster imported for {{ selected_school.name }}{% endif %}
+      </h3>
+      <p class="text-sm text-base-500 dark:text-base-400 mt-1">
+        {% if search_query %}
+          Try a different search term or clear your filter.
+        {% else %}
+          Upload a CSV or Excel (.xlsx) roster to populate teachers, roles, divisions, departments, and school-specific attributes.
+        {% endif %}
+      </p>
+      {% if not search_query %}
+        <div class="mt-4">
+          <a
+            href="{{ import_url }}?school={{ selected_school.id }}"
+            class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-default bg-primary-600 text-white hover:bg-primary-700"
+          >
+            <span class="material-symbols-outlined text-[18px]">upload_file</span>
+            Import Staff Roster
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  {% else %}
+    <!-- Roster Data Table -->
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="bg-base-50 dark:bg-base-800 border-b border-base-200 dark:border-base-700 text-xs uppercase tracking-wide text-base-500 dark:text-base-400">
+            <tr>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Email</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Full Name</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Role</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Division</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Department</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Supervisor</th>
+              <th class="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
+              {% for col in extra_columns %}
+                <th class="px-4 py-3 font-semibold whitespace-nowrap text-primary-700 dark:text-primary-300 bg-primary-50/40 dark:bg-primary-950/30">
+                  {{ col }}
+                </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-base-200 dark:divide-base-800">
+            {% for row in rows %}
+              <tr class="hover:bg-base-50 dark:hover:bg-base-800/60 transition-colors">
+                <td class="px-4 py-3 whitespace-nowrap font-medium">
+                  <a
+                    href="{% url 'admin:rbac_schoolmember_change' row.member.id %}"
+                    class="text-primary-600 dark:text-primary-400 hover:underline"
+                  >
+                    {{ row.member.email }}
+                  </a>
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-base-900 dark:text-base-100">
+                  {{ row.member.full_name|default:"—" }}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-base-100 dark:bg-base-800 text-base-800 dark:text-base-200 border border-base-200 dark:border-base-700">
+                    {{ row.member.role.name }}
+                  </span>
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-base-600 dark:text-base-300">
+                  {{ row.member.division.name|default:"—" }}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-base-600 dark:text-base-300">
+                  {{ row.member.department.name|default:"—" }}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-base-600 dark:text-base-300">
+                  {% if row.member.supervisor %}
+                    {{ row.member.supervisor.email }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                  {% if row.member.is_active %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      Active
+                    </span>
+                  {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-base-100 dark:bg-base-800 text-base-500 dark:text-base-400">
+                      <span class="w-1.5 h-1.5 rounded-full bg-base-400"></span>
+                      Inactive
+                    </span>
+                  {% endif %}
+                </td>
+                {% for val in row.extra_values %}
+                  <td class="px-4 py-3 whitespace-nowrap text-base-600 dark:text-base-300">
+                    {{ val|default:"—" }}
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if page_obj %}
+        <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-base-200 dark:border-base-800 bg-base-50/60 dark:bg-base-800/40 text-xs text-base-600 dark:text-base-300">
+          <div>
+            Showing <strong>{{ page_obj.start_index }}</strong>&ndash;<strong>{{ page_obj.end_index }}</strong>
+            of <strong>{{ page_obj.paginator.count }}</strong> staff member(s)
+          </div>
+          <div class="flex items-center gap-2">
+            {% if page_obj.has_previous %}
+              <a
+                href="?school={{ selected_school.id }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ page_obj.previous_page_number }}"
+                class="px-3 py-1.5 rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 hover:bg-base-100 dark:hover:bg-base-800 font-medium"
+              >
+                &larr; Previous
+              </a>
+            {% endif %}
+            <span class="px-2 font-medium">
+              Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+            </span>
+            {% if page_obj.has_next %}
+              <a
+                href="?school={{ selected_school.id }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ page_obj.next_page_number }}"
+                class="px-3 py-1.5 rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 hover:bg-base-100 dark:hover:bg-base-800 font-medium"
+              >
+                Next &rarr;
+              </a>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  const input = document.getElementById("school-search-input");
+  const hidden = document.getElementById("school-id-input");
+  const box = document.getElementById("school-search-results");
+  const form = document.getElementById("roster-filter-form");
+  const skeleton = document.getElementById("roster-loading-skeleton");
+  const content = document.getElementById("roster-content");
+  if (!input || !hidden || !box) return;
+  const searchUrl = "{{ school_search_url }}";
+  let timer = null;
+
+  function showLoading() {
+    if (content) content.classList.add("hidden");
+    if (skeleton) {
+      skeleton.classList.remove("hidden");
+      skeleton.classList.add("flex");
+    }
+  }
+
+  if (form) {
+    form.addEventListener("submit", () => {
+      if (hidden.value) showLoading();
+    });
+  }
+
+  function render(items) {
+    box.innerHTML = "";
+    if (!items.length) {
+      box.innerHTML = '<div class="px-3 py-2 text-xs text-base-400">No matching schools</div>';
+    } else {
+      items.forEach((s) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "w-full text-left px-3 py-2 text-sm hover:bg-base-100 dark:hover:bg-base-800 flex items-center justify-between gap-2";
+        const nameEl = document.createElement("span");
+        nameEl.className = "font-medium";
+        nameEl.textContent = s.name;
+        const slugEl = document.createElement("span");
+        slugEl.className = "text-xs text-base-400";
+        slugEl.textContent = s.slug;
+        btn.append(nameEl, slugEl);
+        btn.onclick = () => {
+          hidden.value = s.id;
+          input.value = s.name;
+          box.classList.add("hidden");
+          showLoading();
+          input.form.submit();
+        };
+        box.appendChild(btn);
+      });
+    }
+    box.classList.remove("hidden");
+  }
+
+  function fetchSchools(q) {
+    fetch(`${searchUrl}?q=${encodeURIComponent(q)}`, { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((d) => render(d.results || []))
+      .catch(() => {});
+  }
+
+  input.addEventListener("focus", () => fetchSchools(input.value.trim()));
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fetchSchools(input.value.trim()), 180);
+  });
+  document.addEventListener("click", (e) => {
+    if (!box.contains(e.target) && e.target !== input) box.classList.add("hidden");
+  });
+})();
+</script>
+{% endblock %}

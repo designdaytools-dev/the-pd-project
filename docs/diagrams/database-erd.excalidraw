@@ -310,13 +310,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "users",
+      "text": "school_members (users)",
       "fontSize": 13,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "users"
+      "originalText": "school_members (users)"
     },
     {
       "id": "t-users-cols",
@@ -344,13 +344,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, avatar_url\n   role (TEACHER|CHAIR|ADMIN|SUPER)\nFK supervisor_id -> users.id\n   is_active, last_login_at\n   deactivated_at (soft delete)",
+      "text": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, is_active\nFK role_id -> roles (per-school)\nFK division_id, department_id\nFK supervisor_id -> self (same school)\n   extra_attributes (jsonb)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, avatar_url\n   role (TEACHER|CHAIR|ADMIN|SUPER)\nFK supervisor_id -> users.id\n   is_active, last_login_at\n   deactivated_at (soft delete)"
+      "originalText": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, is_active\nFK role_id -> roles (per-school)\nFK division_id, department_id\nFK supervisor_id -> self (same school)\n   extra_attributes (jsonb)"
     },
     {
       "id": "t-auth",

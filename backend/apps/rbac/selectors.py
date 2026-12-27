@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from django.db.models import QuerySet
+
 from apps.rbac.models import (
     ALL_TABLES_KEY,
     Role,
@@ -10,6 +12,10 @@ from apps.rbac.models import (
     normalize_dataset_key,
     normalize_email,
 )
+from apps.schools.models import School
+
+ROSTER_DATASET_KEY = "roster"
+ROSTER_EXTRA_COLUMNS_CONFIG_KEY = "roster_extra_columns"
 
 
 @dataclass(frozen=True)
@@ -28,7 +34,9 @@ def get_active_member_by_email(*, school_id: UUID, email: str) -> SchoolMember |
     if not normalized:
         return None
     return (
-        SchoolMember.objects.select_related("school", "role", "division", "department", "user")
+        SchoolMember.objects.select_related(
+            "school", "role", "division", "department", "supervisor", "user"
+        )
         .filter(school_id=school_id, email=normalized, is_active=True, school__is_active=True)
         .first()
     )
@@ -36,10 +44,36 @@ def get_active_member_by_email(*, school_id: UUID, email: str) -> SchoolMember |
 
 def get_active_member_for_user(*, school_id: UUID, user_id: int) -> SchoolMember | None:
     return (
-        SchoolMember.objects.select_related("school", "role", "division", "department", "user")
+        SchoolMember.objects.select_related(
+            "school", "role", "division", "department", "supervisor", "user"
+        )
         .filter(school_id=school_id, user_id=user_id, is_active=True, school__is_active=True)
         .first()
     )
+
+
+def get_school_roster_members(*, school_id: UUID) -> QuerySet[SchoolMember]:
+    return (
+        SchoolMember.objects.select_related(
+            "school", "role", "division", "department", "supervisor"
+        )
+        .filter(school_id=school_id)
+        .order_by("full_name", "email")
+    )
+
+
+def get_roster_extra_columns(school: School) -> list[str]:
+    config = school.extra_config if isinstance(school.extra_config, dict) else {}
+    raw = config.get(ROSTER_EXTRA_COLUMNS_CONFIG_KEY, [])
+    if not isinstance(raw, list):
+        return []
+    seen: set[str] = set()
+    columns: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item.strip() and item not in seen:
+            seen.add(item)
+            columns.append(item)
+    return columns
 
 
 def get_effective_table_policy(
