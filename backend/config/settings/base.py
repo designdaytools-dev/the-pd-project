@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.schools",
     "apps.rbac",
+    "apps.accounts",
 ]
 
 MIDDLEWARE = [
@@ -100,6 +101,15 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_OAUTH_REDIRECT_URI = os.environ.get("GOOGLE_OAUTH_REDIRECT_URI", "")
+AUTH_POST_LOGIN_REDIRECT_PATH = os.environ.get("AUTH_POST_LOGIN_REDIRECT_PATH", "/dashboard")
 
 UNFOLD = {
     "SITE_TITLE": "The PD Project Admin",
@@ -180,6 +190,16 @@ UNFOLD = {
                 "title": "Platform Auth",
                 "separator": True,
                 "items": [
+                    {
+                        "title": "Access Codes",
+                        "icon": "key",
+                        "link": "/admin/accounts/accesscode/",
+                    },
+                    {
+                        "title": "Generate Access Codes",
+                        "icon": "vpn_key",
+                        "link": "/admin/accounts/accesscode/generate/",
+                    },
                     {"title": "Users", "icon": "person", "link": "/admin/auth/user/"},
                     {"title": "Groups", "icon": "badge", "link": "/admin/auth/group/"},
                 ],

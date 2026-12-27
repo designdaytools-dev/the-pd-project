@@ -26,6 +26,8 @@ export interface LoginCardProps {
   isLoading: boolean;
   errorKind: PortalErrorKind | null;
   accessCode: string;
+  isSubmitting?: boolean;
+  errorMessage?: string | null;
   notice: string | null;
   onAccessCodeChange: (value: string) => void;
   onSsoClick: () => void;
@@ -72,6 +74,8 @@ export function LoginCard({
   isLoading,
   errorKind,
   accessCode,
+  isSubmitting = false,
+  errorMessage = null,
   notice,
   onAccessCodeChange,
   onSsoClick,
@@ -230,10 +234,10 @@ export function LoginCard({
               type="submit"
               size="lg"
               className="h-11 w-full"
-              disabled={accessCode.trim().length === 0}
+              disabled={isSubmitting || accessCode.trim().length === 0}
             >
               <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
-              Sign in with access code
+              {isSubmitting ? "Signing in..." : "Sign in with access code"}
             </Button>
           </form>
         ) : null}
@@ -242,6 +246,15 @@ export function LoginCard({
           <p className="rounded-md bg-secondary p-3 text-center text-sm text-muted-foreground">
             Sign-in is not currently enabled for this school. Please contact
             your administrator.
+          </p>
+        ) : null}
+
+        {errorMessage ? (
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-center text-sm text-destructive"
+          >
+            {errorMessage}
           </p>
         ) : null}
 

@@ -7,6 +7,9 @@ x-backend-env: &backend-env
   DATABASE_URL: ${DATABASE_URL:-postgres://pdproject:pdproject@postgres:5432/pdproject}
   VALKEY_BROKER_URL: ${VALKEY_BROKER_URL:-redis://valkey:6379/0}
   VALKEY_CACHE_URL: ${VALKEY_CACHE_URL:-redis://valkey:6379/1}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-}
 
 services:
   postgres:

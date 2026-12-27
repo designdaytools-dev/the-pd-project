@@ -3,11 +3,13 @@ from django.db import DatabaseError, connection
 from django.http import HttpRequest
 from ninja import NinjaAPI, Schema
 
+from apps.accounts.api import router as auth_router
 from apps.rbac.api import router as roster_router
 from apps.schools.api import router as schools_router
 from common.errors import RuleViolation
 
 api = NinjaAPI(title="The PD Project API", version="1.0.0", urls_namespace="api-v1")
+api.add_router("/auth", auth_router)
 api.add_router("/schools", schools_router)
 api.add_router("/roster", roster_router)
 

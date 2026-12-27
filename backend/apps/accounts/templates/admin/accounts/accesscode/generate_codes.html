@@ -1,0 +1,280 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div class="flex flex-col gap-6 max-w-3xl">
+  <div class="rounded-default border border-base-200 dark:border-base-800 bg-white dark:bg-base-900 p-6 shadow-xs">
+    <div class="mb-6">
+      <h2 class="text-lg font-semibold text-base-900 dark:text-base-100">
+        Generate Backup Access Codes
+      </h2>
+      <p class="mt-1 text-sm text-base-500 dark:text-base-400">
+        Codes are single-use, hashed with HMAC-SHA256, and expire automatically. Plaintext codes are shown once below.
+      </p>
+    </div>
+
+    <form method="post" class="flex flex-col gap-5">
+      {% csrf_token %}
+      {% for field in form %}
+        {% if field.name == "school" %}
+          <div id="school-field-wrapper" class="flex flex-col gap-1.5">
+            <label for="school-search-input" class="block text-sm font-medium text-base-900 dark:text-base-100">
+              {{ field.label }} <span class="text-red-600">*</span>
+            </label>
+            {{ field }}
+            <div class="relative">
+              <input
+                id="school-search-input"
+                type="text"
+                autocomplete="off"
+                value="{{ selected_school_label }}"
+                placeholder="Type a school name or slug to search..."
+                class="border border-base-200 bg-white font-medium min-w-20 placeholder-base-400 rounded-default shadow-xs text-font-default-light text-sm focus:outline-2 focus:-outline-offset-2 focus:outline-primary-600 px-3 py-2 w-full dark:bg-base-900 dark:border-base-700 dark:text-font-default-dark"
+              />
+              <button
+                id="school-search-clear"
+                type="button"
+                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-base-500 hover:text-base-800 dark:hover:text-base-200 cursor-pointer"
+              >
+                Clear
+              </button>
+              <ul
+                id="school-search-results"
+                style="max-height: 220px; overflow-y: auto;"
+                class="hidden absolute z-30 mt-1 w-full rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 shadow-lg divide-y divide-base-100 dark:divide-base-800"
+              ></ul>
+            </div>
+            {% if field.help_text %}
+              <p class="text-xs text-base-500 dark:text-base-400">{{ field.help_text }}</p>
+            {% endif %}
+            {% if field.errors %}
+              <p class="text-xs font-medium text-red-600 dark:text-red-400">{{ field.errors|join:", " }}</p>
+            {% endif %}
+          </div>
+        {% elif field.name == "member" %}
+          <div id="member-field-wrapper" class="flex flex-col gap-1.5">
+            <label for="member-search-input" class="block text-sm font-medium text-base-900 dark:text-base-100">
+              {{ field.label }}
+            </label>
+            {{ field }}
+            <div class="relative">
+              <input
+                id="member-search-input"
+                type="text"
+                autocomplete="off"
+                value="{{ selected_member_label }}"
+                placeholder="Type a staff member's name or email to search..."
+                class="border border-base-200 bg-white font-medium min-w-20 placeholder-base-400 rounded-default shadow-xs text-font-default-light text-sm focus:outline-2 focus:-outline-offset-2 focus:outline-primary-600 px-3 py-2 w-full dark:bg-base-900 dark:border-base-700 dark:text-font-default-dark"
+              />
+              <button
+                id="member-search-clear"
+                type="button"
+                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-base-500 hover:text-base-800 dark:hover:text-base-200 cursor-pointer"
+              >
+                Clear
+              </button>
+              <ul
+                id="member-search-results"
+                style="max-height: 220px; overflow-y: auto;"
+                class="hidden absolute z-30 mt-1 w-full rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 shadow-lg divide-y divide-base-100 dark:divide-base-800"
+              ></ul>
+            </div>
+            {% if field.help_text %}
+              <p class="text-xs text-base-500 dark:text-base-400">{{ field.help_text }}</p>
+            {% endif %}
+            {% if field.errors %}
+              <p class="text-xs font-medium text-red-600 dark:text-red-400">{{ field.errors|join:", " }}</p>
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="flex flex-col gap-1.5">
+            <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-base-900 dark:text-base-100">
+              {{ field.label }}
+              {% if field.field.required %}
+                <span class="text-red-600">*</span>
+              {% endif %}
+            </label>
+            <div class="w-full">
+              {{ field }}
+            </div>
+            {% if field.help_text %}
+              <p class="text-xs text-base-500 dark:text-base-400">{{ field.help_text }}</p>
+            {% endif %}
+            {% if field.errors %}
+              <p class="text-xs font-medium text-red-600 dark:text-red-400">{{ field.errors|join:", " }}</p>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+
+      <div class="pt-3 border-t border-base-200 dark:border-base-800 flex items-center gap-3">
+        <button
+          type="submit"
+          class="bg-primary-600 hover:bg-primary-700 text-white font-medium text-sm px-4 py-2.5 rounded-default cursor-pointer transition-colors"
+        >
+          Generate Access Code(s)
+        </button>
+        <a
+          href="{% url 'admin:accounts_accesscode_changelist' %}"
+          class="border border-base-200 dark:border-base-700 hover:bg-base-50 dark:hover:bg-base-800 text-sm font-medium text-base-700 dark:text-base-200 px-4 py-2.5 rounded-default transition-colors"
+        >
+          View all access codes
+        </a>
+      </div>
+    </form>
+  </div>
+
+  {% if generated %}
+    <div class="rounded-default border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-6">
+      <h3 class="text-base font-semibold text-amber-900 dark:text-amber-200 mb-1">
+        Generated Codes (Shown Once)
+      </h3>
+      <p class="text-xs text-amber-800 dark:text-amber-300 mb-4">
+        Save or distribute these codes now. Only the cryptographic hash is stored in the database.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-amber-200 dark:border-amber-800 text-xs uppercase text-base-600 dark:text-base-300">
+              <th class="py-2 pr-4">Staff Member</th>
+              <th class="py-2 pr-4">Email</th>
+              <th class="py-2 pr-4">Access Code</th>
+              <th class="py-2">Expires At</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in generated %}
+              <tr class="border-b border-amber-100 dark:border-amber-900/60">
+                <td class="py-2 pr-4 font-medium">{{ item.access_code.member.full_name|default:"—" }}</td>
+                <td class="py-2 pr-4">{{ item.access_code.member.email }}</td>
+                <td class="py-2 pr-4">
+                  <code class="rounded bg-white dark:bg-base-900 border border-amber-200 dark:border-amber-800 px-2 py-0.5 font-mono font-semibold text-base-900 dark:text-base-100">{{ item.raw_code }}</code>
+                </td>
+                <td class="py-2">{{ item.access_code.expires_at|date:"Y-m-d H:i T" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<script>
+  (function () {
+    const schoolSearchUrl = "{% url 'admin:accounts_accesscode_school_search' %}";
+    const memberSearchUrl = "{% url 'admin:accounts_accesscode_member_search' %}";
+    const modeSelect = document.getElementById("id_mode");
+    const schoolHidden = document.getElementById("id_school");
+    const memberHidden = document.getElementById("id_member");
+    const memberWrapper = document.getElementById("member-field-wrapper");
+
+    function bindCombobox({ wrapperId, inputId, clearId, resultsId, hiddenInput, emptyText, buildUrl, onSelect, onClear }) {
+      const wrapper = document.getElementById(wrapperId);
+      const input = document.getElementById(inputId);
+      const clearBtn = document.getElementById(clearId);
+      const list = document.getElementById(resultsId);
+      if (!input || !hiddenInput || !list) return { clear: () => {} };
+
+      let timer = null;
+      const syncClear = () => clearBtn && clearBtn.classList.toggle("hidden", !hiddenInput.value);
+      const hide = () => list.classList.add("hidden");
+      const clear = () => {
+        hiddenInput.value = "";
+        input.value = "";
+        syncClear();
+        hide();
+        if (onClear) onClear();
+      };
+
+      async function load(q) {
+        const url = buildUrl(q);
+        if (!url) return;
+        const resp = await fetch(url, { credentials: "same-origin" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        list.innerHTML = "";
+        if (!data.results || data.results.length === 0) {
+          const li = document.createElement("li");
+          li.className = "px-3 py-2 text-xs text-base-500";
+          li.textContent = emptyText;
+          list.appendChild(li);
+        } else {
+          for (const item of data.results) {
+            const li = document.createElement("li");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "w-full text-left px-3 py-2 text-sm text-base-800 dark:text-base-100 hover:bg-base-50 dark:hover:bg-base-800 cursor-pointer";
+            btn.textContent = item.label;
+            btn.addEventListener("click", () => {
+              hiddenInput.value = item.id;
+              input.value = item.label;
+              syncClear();
+              hide();
+              if (onSelect) onSelect(item);
+            });
+            li.appendChild(btn);
+            list.appendChild(li);
+          }
+        }
+        list.classList.remove("hidden");
+      }
+
+      input.addEventListener("input", () => {
+        hiddenInput.value = "";
+        syncClear();
+        if (onClear) onClear();
+        clearTimeout(timer);
+        timer = setTimeout(() => load(input.value.trim()), 180);
+      });
+      input.addEventListener("focus", () => {
+        if (!hiddenInput.value) load(input.value.trim());
+      });
+      if (clearBtn) clearBtn.addEventListener("click", clear);
+      document.addEventListener("click", (e) => {
+        if (!wrapper || !wrapper.contains(e.target)) hide();
+      });
+      syncClear();
+      return { clear };
+    }
+
+    const memberBox = bindCombobox({
+      wrapperId: "member-field-wrapper",
+      inputId: "member-search-input",
+      clearId: "member-search-clear",
+      resultsId: "member-search-results",
+      hiddenInput: memberHidden,
+      emptyText: "No active staff members found for this school.",
+      buildUrl: (q) => {
+        const params = new URLSearchParams();
+        if (schoolHidden && schoolHidden.value) params.set("school_id", schoolHidden.value);
+        if (q) params.set("q", q);
+        return `${memberSearchUrl}?${params.toString()}`;
+      },
+    });
+
+    bindCombobox({
+      wrapperId: "school-field-wrapper",
+      inputId: "school-search-input",
+      clearId: "school-search-clear",
+      resultsId: "school-search-results",
+      hiddenInput: schoolHidden,
+      emptyText: "No active schools found.",
+      buildUrl: (q) => {
+        const params = new URLSearchParams();
+        if (q) params.set("q", q);
+        return `${schoolSearchUrl}?${params.toString()}`;
+      },
+      onSelect: () => memberBox.clear(),
+      onClear: () => memberBox.clear(),
+    });
+
+    function syncMode() {
+      const isBulk = modeSelect && modeSelect.value === "bulk";
+      if (memberWrapper) memberWrapper.style.display = isBulk ? "none" : "flex";
+    }
+    if (modeSelect) modeSelect.addEventListener("change", syncMode);
+    syncMode();
+  })();
+</script>
+{% endblock %}

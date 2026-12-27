@@ -21,6 +21,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Sso Start */
+        get: operations["apps_accounts_api_google_sso_start"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Sso Callback */
+        get: operations["apps_accounts_api_google_sso_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/access-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Access Code Login */
+        post: operations["apps_accounts_api_access_code_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Session */
+        get: operations["apps_accounts_api_get_current_session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout Current Session */
+        post: operations["apps_accounts_api_logout_current_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/schools/current": {
         parameters: {
             query?: never;
@@ -32,6 +117,57 @@ export interface paths {
         get: operations["apps_schools_api_get_current_school"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roster/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Roster Members */
+        get: operations["apps_rbac_api_list_roster_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roster/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Roster Upload */
+        post: operations["apps_rbac_api_preview_roster_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roster/import/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Roster Upload */
+        post: operations["apps_rbac_api_commit_roster_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -50,6 +186,72 @@ export interface components {
             database: boolean;
             /** Cache */
             cache: boolean;
+        };
+        /** AuthMemberOut */
+        AuthMemberOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Role Name */
+            role_name: string;
+            /** Role Slug */
+            role_slug: string;
+            /** Data Scope */
+            data_scope: string;
+            /** Division */
+            division?: string | null;
+            /** Department */
+            department?: string | null;
+        };
+        /** AuthSchoolOut */
+        AuthSchoolOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Engine Version */
+            engine_version: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /** AuthSessionOut */
+        AuthSessionOut: {
+            school: components["schemas"]["AuthSchoolOut"];
+            member: components["schemas"]["AuthMemberOut"];
+            /** Module Permissions */
+            module_permissions: {
+                [key: string]: boolean;
+            };
+            /** Csrf Token */
+            csrf_token: string;
+        };
+        /** ErrorOut */
+        ErrorOut: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+        };
+        /** AccessCodeLoginIn */
+        AccessCodeLoginIn: {
+            /** Code */
+            code: string;
+        };
+        /** LogoutOut */
+        LogoutOut: {
+            /** Ok */
+            ok: boolean;
         };
         /** SchoolPortalOut */
         SchoolPortalOut: {
@@ -73,12 +275,102 @@ export interface components {
             /** Allow Access Code Login */
             allow_access_code_login: boolean;
         };
-        /** ErrorOut */
-        ErrorOut: {
+        /** RosterMembersOut */
+        RosterMembersOut: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Columns */
+            columns: string[];
+            /** Extra Columns */
+            extra_columns: string[];
+            /** Members */
+            members: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** RosterImportPreviewOut */
+        RosterImportPreviewOut: {
+            /** Filename */
+            filename: string;
+            /** Total Rows */
+            total_rows: number;
+            /** Valid Rows */
+            valid_rows: number;
+            /** Skipped Rows */
+            skipped_rows: number;
+            /** Headers */
+            headers: string[];
+            /** Column Mapping */
+            column_mapping: {
+                [key: string]: string | null;
+            };
+            /** Extra Columns */
+            extra_columns: string[];
+            /** Existing Extra Columns */
+            existing_extra_columns: string[];
+            /** Warnings */
+            warnings: components["schemas"]["RosterWarningOut"][];
+            /** Sample Rows */
+            sample_rows: components["schemas"]["RosterPreviewRowOut"][];
+        };
+        /** RosterPreviewRowOut */
+        RosterPreviewRowOut: {
+            /** Row Number */
+            row_number: number;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Role */
+            role: string;
+            /** Division */
+            division: string;
+            /** Department */
+            department: string;
+            /** Supervisor Email */
+            supervisor_email: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Extra Attributes */
+            extra_attributes: {
+                [key: string]: string;
+            };
+            /** Will Skip */
+            will_skip: boolean;
+        };
+        /** RosterWarningOut */
+        RosterWarningOut: {
+            /** Row Number */
+            row_number: number;
+            /** Field */
+            field: string;
             /** Code */
             code: string;
-            /** Detail */
-            detail: string;
+            /** Message */
+            message: string;
+        };
+        /** RosterImportCommitOut */
+        RosterImportCommitOut: {
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+            /** Skipped */
+            skipped: number;
+            /** Divisions Created */
+            divisions_created: number;
+            /** Departments Created */
+            departments_created: number;
+            /** Supervisors Linked */
+            supervisors_linked: number;
+            /** Extra Columns */
+            extra_columns: string[];
+            /** Warnings */
+            warnings: components["schemas"]["RosterWarningOut"][];
         };
     };
     responses: never;
@@ -118,6 +410,173 @@ export interface operations {
             };
         };
     };
+    apps_accounts_api_google_sso_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apps_accounts_api_google_sso_callback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    apps_accounts_api_access_code_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessCodeLoginIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_accounts_api_get_current_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_accounts_api_logout_current_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutOut"];
+                };
+            };
+        };
+    };
     apps_schools_api_get_current_school: {
         parameters: {
             query?: never;
@@ -143,6 +602,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_list_roster_members: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterMembersOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_preview_roster_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Column Mapping */
+                    column_mapping?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterImportPreviewOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_commit_roster_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Column Mapping */
+                    column_mapping?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterImportCommitOut"];
                 };
             };
         };
