@@ -36,3 +36,30 @@ Interactive OpenAPI docs (local): `http://localhost:8000/api/v1/docs`
       "cache": false
     }
     ```
+
+### `GET /api/v1/schools/current`
+
+- **Auth:** None (public portal branding lookup used by the multi-tenant login page).
+- **Tenant Resolution:** Resolves `Host` header against `SchoolDomain` (`school:domain:<host>` cached in Valkey for `60s`, invalidated on School/SchoolDomain admin updates).
+- **Local Media:** Uploaded school logos are stored under `backend/media/` (`MEDIA_URL = /media/`) locally and object storage (R2/S3) in production.
+- **Responses:**
+  - `200 OK` (public branding & login options only — never exposes `feature_flags`, `allowed_email_domains`, or `extra_config`):
+    ```json
+    {
+      "id": "uuid",
+      "name": "Crystal Springs Uplands School",
+      "slug": "crystal-springs",
+      "logo_url": "http://crystalsprings.localhost:8000/media/schools/logos/logo.png",
+      "timezone": "America/Los_Angeles",
+      "engine_version": "v1",
+      "sso_provider": "google",
+      "allow_access_code_login": true
+    }
+    ```
+  - `404 Not Found` (unknown domain or inactive school):
+    ```json
+    {
+      "code": "school_not_found",
+      "detail": "No active school is configured for this domain."
+    }
+    ```

@@ -3,9 +3,11 @@ from django.db import DatabaseError, connection
 from django.http import HttpRequest
 from ninja import NinjaAPI, Schema
 
+from apps.schools.api import router as schools_router
 from common.errors import RuleViolation
 
 api = NinjaAPI(title="The PD Project API", version="1.0.0", urls_namespace="api-v1")
+api.add_router("/schools", schools_router)
 
 
 @api.exception_handler(RuleViolation)
