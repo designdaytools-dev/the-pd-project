@@ -1,4 +1,5 @@
 from django.http import HttpRequest
+from django.middleware.csrf import get_token
 from ninja import Router
 
 from apps.schools.models import School
@@ -16,6 +17,7 @@ def get_current_school(request: HttpRequest):
             "detail": "No active school is configured for this domain.",
         }
 
+    get_token(request)
     logo_url = request.build_absolute_uri(school.logo.url) if school.logo else None
     return 200, {
         "id": school.id,

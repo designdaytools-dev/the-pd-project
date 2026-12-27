@@ -7,6 +7,7 @@ from ninja import File, Form, Router
 from ninja.files import UploadedFile
 from ninja.security import django_auth
 
+from apps.accounts.selectors import resolve_session_member
 from apps.rbac.models import SchoolMember
 from apps.rbac.permissions import (
     apply_table_policy,
@@ -27,36 +28,17 @@ from apps.rbac.schemas import (
 )
 from apps.rbac.selectors import (
     ROSTER_DATASET_KEY,
-    get_active_member_for_user,
     get_effective_table_policy,
     get_roster_extra_columns,
     get_school_roster_members,
 )
-from apps.schools.models import School
 from common.errors import RuleViolation
 
 router = Router(tags=["roster"], auth=django_auth)
 
 
 def _resolve_request_member(request: HttpRequest) -> SchoolMember:
-    school: School | None = getattr(request, "school", None)
-    if school is None:
-        raise RuleViolation(
-            "No active school is configured for this domain.",
-            code="school_not_found",
-            status_code=404,
-        )
-    user = request.user
-    if not getattr(user, "is_authenticated", False):
-        raise RuleViolation("Authentication required.", code="unauthenticated", status_code=401)
-    member = get_active_member_for_user(school_id=school.id, user_id=user.id)
-    if member is None:
-        raise RuleViolation(
-            "You do not have an active membership in this school.",
-            code="forbidden",
-            status_code=403,
-        )
-    return member
+    return resolve_session_member(request)
 
 
 def _parse_column_mapping(raw: str | None) -> dict[str, str | None] | None:

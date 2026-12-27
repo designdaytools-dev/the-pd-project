@@ -45,6 +45,10 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 | `VALKEY_CACHE_URL` | Production / CI | Valkey cache & Celery result backend URL (Docker: `redis://valkey:6379/1`). Falls back to in-memory cache in `local.py` when unset. |
 | `NEXT_PUBLIC_API_URL` | Frontend | Optional external API base URL (local default uses same-origin `/api/v1/...` via Next.js proxy). |
 | `BACKEND_INTERNAL_URL` | Frontend (Server) | Upstream Django origin used by `frontend/src/app/api/[...path]/route.ts` to proxy `/api/*` while preserving the tenant `Host` header and cookies (local default: `http://localhost:8000`, Docker: `http://backend:8000`). |
+| `GOOGLE_CLIENT_ID` | Auth (SSO) | Google Cloud OAuth 2.0 Web Application client ID for Google Workspace SSO. |
+| `GOOGLE_CLIENT_SECRET` | Auth (SSO) | Google Cloud OAuth 2.0 Web Application client secret. |
+| `GOOGLE_OAUTH_REDIRECT_URI` | Auth (Optional) | Optional fixed OAuth callback URI; defaults to current tenant `<scheme>://<host>/api/v1/auth/google/callback`. |
+| `AUTH_POST_LOGIN_REDIRECT_PATH` | Auth (Optional) | Post-SSO redirect path (default: `/dashboard`). |
 
 - **Frontend OpenAPI Type Generation:** Run `cd frontend && pnpm run api:gen` (against a running backend) to regenerate `frontend/src/lib/api/schema.d.ts` from `/api/v1/openapi.json`.
 
@@ -169,3 +173,39 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 - **Behavior:** Runs inside `@transaction.atomic()` with `School.objects.select_for_update()`. Auto-creates missing `Division`/`Department` per school, upserts `SchoolMember` idempotently by `(school, email)` with unmapped columns stored in `extra_attributes`, links `supervisor` on pass 2 (same-school only), persists discovered extra column keys on `School.extra_config["roster_extra_columns"]`, and advances `onboarding_status` from `setup` to `roster_imported`.
 - **Admin Preview Cache:** The Django Unfold Admin 2-step import flow (`/admin/rbac/schoolmember/import-roster/`) temporarily caches uploaded bytes in Valkey under `roster:import:preview:<token>` (TTL `900s`, deleted on commit so commits are single-use).
 - **Responses:** `200 OK` (`{created, updated, skipped, divisions_created, departments_created, supervisors_linked, extra_columns, warnings}`), `400 Bad Request`, `403 Forbidden`, `404 Not Found`.
+
+---
+
+### Authentication & Session Flow (`/api/v1/auth/*`)
+
+- **Cookies & CSRF:** Sessions use Django's `httpOnly` (`SameSite=Lax`) session cookie bound to `request.session["auth_school_id"]`. `GET /api/v1/schools/current` and `GET /api/v1/auth/me` issue the `csrftoken` cookie; mutating endpoints (`POST /api/v1/auth/access-code`, `POST /api/v1/auth/logout`) require `X-CSRFToken`.
+- **4-Layer Tenant Isolation:**
+  1. `SchoolTenantMiddleware` resolves `request.school` from `Host`.
+  2. Session `auth_school_id` must match `request.school.id` (otherwise `403 tenant_mismatch`).
+  3. Active `SchoolMember` must exist for `(request.school, request.user)` (otherwise `403 forbidden`).
+  4. Role module permissions, `data_scope`, and table/column policies enforced server-side.
+- **Valkey Keys:**
+  - OAuth CSRF state: `auth:google:state:<state>` (TTL `600s`, single-use).
+  - Access code rate limit: `auth:access_code:attempts:<school_id>:<remote_addr>` (max `5` failed attempts per `900s` window → `429 rate_limited`).
+
+#### `GET /api/v1/auth/google/start`
+- **Auth:** None (tenant `Host` required).
+- **Behavior:** Verifies `request.school` is active, `sso_provider == "google"`, and `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are configured. Stores single-use CSRF `state` in Valkey + session and redirects `302` to Google OAuth (`scope=openid email profile`, `hd` hint when a single domain is configured). On error, redirects to `/login?error=<code>`.
+
+#### `GET /api/v1/auth/google/callback`
+- **Auth:** None (validates `state` against session + Valkey `school_id`).
+- **Behavior:** Exchanges authorization `code` with Google, fetches OIDC userinfo, verifies `email_verified=True`, checks both email domain and `hd` claim against `School.allowed_email_domains`, resolves active `SchoolMember` on `request.school`, links/creates Django `User`, establishes session bound to `school_id`, and redirects `302` to `/dashboard` (or `/login?error=<code>` on rejection).
+
+#### `POST /api/v1/auth/access-code`
+- **Auth:** None (CSRF required + 5-attempt rate limit per `(school_id, REMOTE_ADDR)`).
+- **Request:** `{"code": "ABCD-EFGH"}` (case/hyphen-insensitive).
+- **Behavior:** Verifies `school.allow_access_code_login`, looks up HMAC-SHA256 hashed single-use `AccessCode` under `select_for_update()` (24h default expiry), marks `used_at`, establishes session bound to `school_id`, and returns `AuthSessionOut`.
+- **Responses:** `200 OK` (`AuthSessionOut`), `401 Unauthorized` (`invalid_access_code`), `403 Forbidden` (`access_code_disabled` / `csrf_failed`), `404 Not Found` (`school_not_found`), `429 Too Many Requests` (`rate_limited`).
+
+#### `GET /api/v1/auth/me`
+- **Auth:** Django session cookie + 4-layer tenant check.
+- **Responses:** `200 OK` (`{school, member, module_permissions, csrf_token}`), `401 Unauthorized`, `403 Forbidden` (`tenant_mismatch` / `forbidden`), `404 Not Found`.
+
+#### `POST /api/v1/auth/logout`
+- **Auth:** Django session auth (`django_auth`, CSRF required).
+- **Responses:** `200 OK` (`{"ok": true}`), `401 Unauthorized`.

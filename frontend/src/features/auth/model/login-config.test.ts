@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyPortalError,
+  getAuthErrorMessage,
   getSchoolInitials,
   getSsoProviderLabel,
 } from "./login-config";
@@ -38,5 +39,19 @@ describe("classifyPortalError", () => {
       "unavailable",
     );
     expect(classifyPortalError(new Error("Network error"))).toBe("unavailable");
+  });
+});
+
+describe("getAuthErrorMessage", () => {
+  it("maps known auth error codes to user-facing messages", () => {
+    expect(getAuthErrorMessage("domain_not_allowed")).toContain(
+      "Google Workspace domain",
+    );
+    expect(getAuthErrorMessage("rate_limited")).toContain("15 minutes");
+  });
+
+  it("returns null for empty code and fallback for unknown code", () => {
+    expect(getAuthErrorMessage(null)).toBeNull();
+    expect(getAuthErrorMessage("unexpected_code")).toContain("Sign-in");
   });
 });
