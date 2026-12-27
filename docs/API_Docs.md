@@ -43,7 +43,10 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 | `DATABASE_URL` | Production / CI | PostgreSQL 16 URL (e.g. `postgres://pdproject:pdproject@postgres:5432/pdproject`). Falls back to local SQLite in `local.py` when unset. |
 | `VALKEY_BROKER_URL` | Production / CI | Celery broker URL (default: `redis://localhost:6379/0`, Docker: `redis://valkey:6379/0`). |
 | `VALKEY_CACHE_URL` | Production / CI | Valkey cache & Celery result backend URL (Docker: `redis://valkey:6379/1`). Falls back to in-memory cache in `local.py` when unset. |
-| `NEXT_PUBLIC_API_URL` | Frontend | Base API URL for the Next.js frontend (local default: `http://localhost:8000/api/v1`). |
+| `NEXT_PUBLIC_API_URL` | Frontend | Optional external API base URL (local default uses same-origin `/api/v1/...` via Next.js proxy). |
+| `BACKEND_INTERNAL_URL` | Frontend (Server) | Upstream Django origin used by `frontend/src/app/api/[...path]/route.ts` to proxy `/api/*` while preserving the tenant `Host` header and cookies (local default: `http://localhost:8000`, Docker: `http://backend:8000`). |
+
+- **Frontend OpenAPI Type Generation:** Run `cd frontend && pnpm run api:gen` (against a running backend) to regenerate `frontend/src/lib/api/schema.d.ts` from `/api/v1/openapi.json`.
 
 - **Uploaded Media (School Logos, Raw CSVs):**
   - **Local dev:** Stored in `backend/media/` (gitignored) and served at `/media/` when `DEBUG=True`.
