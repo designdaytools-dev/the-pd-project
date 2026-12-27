@@ -36,6 +36,7 @@ Before a task is considered done, check whether it affects the docs below and up
 - **`docs/API_Docs.md`**: update when any API surface or flow changes:
   - New, removed, or renamed endpoints; changed method, path, auth/CSRF/RBAC requirements, request/response shapes, status codes, or error cases.
   - Changes to caching (Valkey keys/TTL), file storage, sessions, feature flags, or env vars needed to run the flow.
+- **`docs/ENGINEERING_LOG.md`**: append every PR to the Build Timeline, record any new architecture/product decision (ADR), and log any non-trivial error encountered with its root cause and fix.
 - **`docs/diagrams/system-architecture.excalidraw`** / **`docs/diagrams/database-erd.excalidraw`**: update when architecture, services, or database tables change.
 - **Skip only when** the change truly doesn't touch either (e.g. pure styling, copy tweaks, refactors with no contract or flow change). When skipping, state briefly: `"Docs: no API/architecture change"`.
 - In the final summary of every task, state which doc files were updated.

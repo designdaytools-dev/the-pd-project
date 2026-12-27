@@ -1,0 +1,59 @@
+# The PD Project — Engineering Log, Decisions & Error Playbook
+
+A living record of **what we built**, **why we made each architecture/product decision**, and **every real error we hit and how we fixed it**. Updated on every PR so anyone can understand or debug the system in minutes.
+
+---
+
+## 1. Build Timeline (Merged PRs)
+
+| PR | Branch | Summary | Key Files |
+| :--- | :--- | :--- | :--- |
+| **#1** | `chore/scaffold-frontend` | Minimal Next.js 15 (App Router) + TypeScript + Tailwind v4 + shadcn/ui starter; aligned CI to Node 22 / pnpm 11. | `frontend/`, `.github/workflows/ci.yml` |
+| **#2** | `chore/scaffold-backend` | Minimal Django 5.2 + Django Ninja + Celery starter, ruff security rules (`E,F,I,UP,B,S`), pytest-django, `GET /api/v1/health`, `common.errors.RuleViolation`, Valkey CI service. | `backend/`, `docs/API_Docs.md` |
+| **#3** | `chore/scaffold-docker-stack` | Full Docker Compose stack (`postgres:16-alpine`, `valkey:8-alpine`, `backend`, `celery-worker`, `frontend`) with `name: pd-project`, env-overridable ports, `/api/v1/health` healthcheck, Dockerfiles, `.env.example`, and `gitleaks` CI secret scan. | `docker-compose.yml`, `infra/`, `.env.example`, `.github/workflows/ci.yml` |
+| **#4** | `feat/django-admin-theme` | Configured `django-unfold` blue admin theme + `whitenoise` static serving under `uvicorn`, bumped `redis>=6.1,<7.0` for Celery 5.7, fixed `scripts/check.sh --docker` ESLint path on Windows. | `backend/config/settings/base.py`, `backend/requirements/base.txt`, `scripts/check.sh` |
+| **#5** | `feat/schools-domain-tenancy` | Flexible multi-tenant `apps/schools` (`School` with logo upload, `engine_version` v1/v2, per-school module `feature_flags`, `extra_config` JSONB, `SchoolDomain`, `Division`, `Department`, `AcademicTerm`), `SchoolTenantMiddleware` + Valkey 60s cache, `GET /api/v1/schools/current`, and polished Unfold Admin (searchable timezone dropdown, comma-separated email domains, 1-click module switches). | `backend/apps/schools/`, `backend/common/tenancy.py`, `docs/API_Docs.md` |
+
+---
+
+## 2. Key Architecture & Product Decisions (ADRs)
+
+### ADR-001: Single Shared Multi-Tenant Codebase (`school_id` + Host Routing)
+- **Decision:** Every school shares one Django + Next.js deployment and one PostgreSQL database, isolated by `school_id` and resolved per request via `SchoolDomain` (`Host` header → `request.school`, cached 60s in Valkey).
+- **Why:** Supports both platform subdomains (`school.thepdproject.com`, locally `xyz.localhost`) and custom school domains (`pd.school.edu`) without spinning up per-school containers. Scales cleanly from 1 school to 10,000+ schools (stateless containers + `school_id` shard key).
+
+### ADR-002: Flexible Tables & Zero-Data-Loss Evolution (`engine_version` + JSONB + Soft Deactivation)
+- **Decision:** Keep core indexed columns (`id`, `school_id`, `name`, `slug`) fixed, while placing variable/future settings in `JSONField` (`School.feature_flags`, `School.extra_config`, `Division/Department/AcademicTerm.extra_metadata`). Gate major engine changes behind `School.engine_version` (`v1` vs. `v2`). Use `is_active` instead of hard deletes.
+- **Why:** Prevents schema rewrites when onboarding new schools with different fields, guarantees live pilot schools pinned to `v1` are never disrupted by `v2` experiments, and preserves historical data.
+
+### ADR-003: Phase 1 (V1) Scope Lock (From Dec 23–24, 2026 Client Calls)
+- **Decision:** Target **end of February / first week of March** pilot with:
+  - Superadmin-only setup in Django Unfold Admin (no self-serve school setup UI in V1).
+  - Login-only auth: **Google Workspace SSO** (primary, one central OAuth client checking `hd` claim against `allowed_email_domains`) + **Pre-generated Access Code** (fail-safe backup). No self-signup, forgot-password, avatars, or Stripe in V1.
+  - Core V1 modules ON by default: `insights`, `takeaways` (reflections + supervisor tagging), `support_feedback`.
+  - Phase 2 modules OFF by default in `School.feature_flags`: `goals`, `pd_log`, `observations`, `peer_feedback`, `ai_enabled` (AI Agent with credits or BYOK LLM keys), `growth_quadrant`, `deidentified_mode`.
+
+### ADR-004: Django Unfold + WhiteNoise for Internal Admin
+- **Decision:** Use `django-unfold` (blue Tailwind palette, native `UnfoldAdminSelect2Widget`, `UnfoldAdminTextInputWidget`, `UnfoldBooleanSwitchWidget`) + `whitenoise` so static admin assets serve cleanly under `uvicorn` (ASGI) in Docker and production.
+- **Why:** Modern UI matching our Next.js + shadcn/ui aesthetic, zero template overrides, and no separate Nginx needed for admin static files.
+
+### ADR-005: Production Hosting Direction (US Residency, Zero Vercel)
+- **Decision:** Run all app containers (`frontend`, `backend`, `celery-worker`, `valkey`, plus `Caddy` for automatic HTTPS) on a **US SOC 2 VPS** (**AWS Lightsail US** or **DigitalOcean US**, ~\$12–\$24/mo), paired with **Managed US PostgreSQL** (automated daily encrypted backups, PITR, and DB operations dashboard) + **Cloudflare** (DNS/WAF) + **Cloudflare R2 (US)** or **AWS S3 (US)** for raw CSV uploads.
+- **Why:** Satisfies US school data residency & SOC 2 requirements at ~\$30–\$45/mo for the first 10–20 schools, avoids Vercel pricing/split hosting, and avoids putting production Postgres on a raw VPS disk.
+
+### ADR-006: Free Open-Source `gitleaks` Binary in CI
+- **Decision:** Run the pinned open-source `gitleaks v8.24.2` CLI binary directly in `.github/workflows/ci.yml` with `fetch-depth: 0`.
+- **Why:** `gitleaks/gitleaks-action@v2` requires a paid license on GitHub Organization repositories; running the CLI directly provides identical secret scanning for free.
+
+---
+
+## 3. Error & Troubleshooting Log
+
+| Date | Error / Symptom | Root Cause | Exact Fix |
+| :--- | :--- | :--- | :--- |
+| 2026-12-26 | `pnpm install` failed with `[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: esbuild@0.28.2` | pnpm 11 blocks dependency postinstall scripts by default and ignores the old `"pnpm"` key in `package.json`. | Added `allowBuilds: { esbuild: true }` in `frontend/pnpm-workspace.yaml` and aligned CI to `pnpm` 11 / Node 22. |
+| 2026-12-26 | `celery-worker` crash-looped in Docker: `kombu.exceptions.VersionMismatch: Redis transport requires redis-py versions 6.1.0 or later. You have 5.3.1` | `celery>=5.5,<6.0` installed Celery/Kombu 5.7, which requires `redis>=6.1.0`, while `base.txt` pinned `redis>=5.2,<6.0`. | Bumped `redis>=6.1,<7.0` in `backend/requirements/base.txt` and rebuilt `backend` + `celery-worker`. |
+| 2026-12-26 | `scripts/check.sh --docker` failed on `eslint`: `Cannot find module '/app/C:/Program Files/Git/app/scripts/eslint-compact.cjs'` | Windows Git Bash (MSYS2) rewrites leading POSIX paths (`/app/...`) passed to `docker compose exec` into Windows paths (`C:/Program Files/Git/app/...`). | Changed `-f /app/scripts/eslint-compact.cjs` to relative `-f ./scripts/eslint-compact.cjs` in `scripts/check.sh`. |
+| 2026-12-26 | Local `valkey` container port `6379` conflicted on Windows | A local Windows `redis-server.exe` service was already listening on port `6379`. | Made all host ports env-overridable in `docker-compose.yml` and set `VALKEY_PORT=6380` in gitignored `.env` (internal Docker network still uses `valkey:6379`). |
+| 2026-12-27 | `FieldError at /admin/schools/school/add/`: `Unknown field(s) (flag_insights, ...) specified for School` | `SchoolAdminForm` added `flag_*` fields inside `__init__`, but Django's `modelform_factory` validates `ModelAdmin.fieldsets` against class-level `base_fields` before `__init__` runs. | Declared all `flag_*` fields at class level on `SchoolAdminForm` and added a pytest regression test hitting `/admin/schools/school/add/` as superuser (`backend/tests/test_admin.py`). |
+| 2026-12-27 | `Timezone` dropdown and `Allowed email domains` input looked unstyled (no border/padding) in Django Unfold Admin | Custom fields declared on a `ModelForm` do not automatically inherit `UnfoldModelAdmin.formfield_overrides` widgets. | Explicitly assigned `UnfoldAdminSelect2Widget` (searchable dropdown) for `timezone`, `UnfoldAdminTextInputWidget` for `allowed_email_domains_text`, and `UnfoldBooleanSwitchWidget` for all `flag_*` fields. |

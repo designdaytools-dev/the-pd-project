@@ -1,24 +1,66 @@
 # The PD Project — API Documentation
 
-Base URL (local): `http://localhost:8000/api/v1`  
-Interactive OpenAPI docs (local): `http://localhost:8000/api/v1/docs`
+- **Local Base URL:** `http://localhost:8000/api/v1` (or tenant subdomain `http://<school>.localhost:8000/api/v1`)
+- **Interactive OpenAPI Docs (local):** `http://localhost:8000/api/v1/docs`
+- **OpenAPI Schema JSON:** `http://localhost:8000/api/v1/openapi.json` *(source of truth for frontend `lib/api/schema.d.ts`)*
 
-## Environment Variables (Backend)
+---
+
+## 1. Multi-Tenant Host Resolution & Caching
+
+Every incoming HTTP request passes through `common.tenancy.SchoolTenantMiddleware`:
+1. Normalizes the `Host` header (trimmed, port stripped, trailing dot removed, lowercased).
+2. Looks up the active `SchoolDomain` matching that hostname and attaches `request.school` (`School | None`).
+3. **Valkey Cache:**
+   - Key: `school:domain:<normalized_host>`
+   - Value: `<school_uuid>` (or `"__miss__"` sentinel for unknown hosts)
+   - TTL: `60` seconds
+   - Invalidation: Automatically cleared whenever a `School` or `SchoolDomain` is saved or deleted in Django Admin.
+4. Bare `localhost` (with no matching `SchoolDomain`) still serves `/admin/` and `/api/v1/health`.
+
+---
+
+## 2. Standard Error Envelope
+
+Domain rule violations (`common.errors.RuleViolation`) and API errors return a consistent JSON shape:
+
+```json
+{
+  "code": "school_not_found",
+  "detail": "No active school is configured for this domain."
+}
+```
+
+---
+
+## 3. Environment Variables & File Storage
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
+| `DJANGO_SETTINGS_MODULE` | No | Settings module (`config.settings.local` in dev/Compose, `config.settings.production` in prod). |
 | `DJANGO_SECRET_KEY` | Production | Secret key for signing sessions and CSRF tokens (`local.py` generates an ephemeral key if unset). |
-| `DJANGO_ALLOWED_HOSTS` | No | Comma-separated hostnames (default: `localhost,127.0.0.1,backend`). |
-| `DATABASE_URL` | Production / CI | PostgreSQL connection URL (e.g. `postgres://pdproject:pdproject@postgres:5432/pdproject`). Falls back to local SQLite in `local.py` when unset. |
-| `VALKEY_BROKER_URL` | Production / CI | Celery broker URL (default: `redis://localhost:6379/0`). |
-| `VALKEY_CACHE_URL` | Production / CI | Valkey cache & Celery result backend URL (e.g. `redis://valkey:6379/1`). Falls back to in-memory cache in `local.py` when unset. |
+| `DJANGO_ALLOWED_HOSTS` | Production | Comma-separated allowed hostnames (`local.py` allows `.localhost, 127.0.0.1, backend, testserver`). |
+| `DATABASE_URL` | Production / CI | PostgreSQL 16 URL (e.g. `postgres://pdproject:pdproject@postgres:5432/pdproject`). Falls back to local SQLite in `local.py` when unset. |
+| `VALKEY_BROKER_URL` | Production / CI | Celery broker URL (default: `redis://localhost:6379/0`, Docker: `redis://valkey:6379/0`). |
+| `VALKEY_CACHE_URL` | Production / CI | Valkey cache & Celery result backend URL (Docker: `redis://valkey:6379/1`). Falls back to in-memory cache in `local.py` when unset. |
+| `NEXT_PUBLIC_API_URL` | Frontend | Base API URL for the Next.js frontend (local default: `http://localhost:8000/api/v1`). |
 
-## Endpoints
+- **Uploaded Media (School Logos, Raw CSVs):**
+  - **Local dev:** Stored in `backend/media/` (gitignored) and served at `/media/` when `DEBUG=True`.
+  - **Production:** Stored in private **Cloudflare R2 (US)** or **AWS S3 (US)** via `django-storages` (short-lived presigned URLs for private files).
+
+---
+
+## 4. Endpoints
 
 ### `GET /api/v1/health`
 
-- **Auth:** None (public liveness/readiness probe).
-- **Description:** Verifies active database and cache (Valkey) connectivity without exposing internal error details.
+- **Auth:** None (public liveness/readiness probe used by Docker healthcheck and load balancers).
+- **Description:** Verifies active PostgreSQL and Valkey connectivity without exposing internal error details or stack traces.
+- **Example:**
+  ```bash
+  curl -s http://localhost:8000/api/v1/health
+  ```
 - **Responses:**
   - `200 OK`:
     ```json
@@ -37,19 +79,24 @@ Interactive OpenAPI docs (local): `http://localhost:8000/api/v1/docs`
     }
     ```
 
+---
+
 ### `GET /api/v1/schools/current`
 
-- **Auth:** None (public portal branding lookup used by the multi-tenant login page).
-- **Tenant Resolution:** Resolves `Host` header against `SchoolDomain` (`school:domain:<host>` cached in Valkey for `60s`, invalidated on School/SchoolDomain admin updates).
-- **Local Media:** Uploaded school logos are stored under `backend/media/` (`MEDIA_URL = /media/`) locally and object storage (R2/S3) in production.
+- **Auth:** None (public portal branding lookup called by the multi-tenant login page before sign-in).
+- **Security Note:** Returns **only** public branding and login-mode options. Never exposes `feature_flags`, `allowed_email_domains`, `extra_config`, or user data. Inactive schools (`is_active=False`) return `404`.
+- **Example:**
+  ```bash
+  curl -s -H "Host: xyz.localhost:8000" http://localhost:8000/api/v1/schools/current
+  ```
 - **Responses:**
-  - `200 OK` (public branding & login options only — never exposes `feature_flags`, `allowed_email_domains`, or `extra_config`):
+  - `200 OK`:
     ```json
     {
-      "id": "uuid",
-      "name": "Crystal Springs Uplands School",
-      "slug": "crystal-springs",
-      "logo_url": "http://crystalsprings.localhost:8000/media/schools/logos/logo.png",
+      "id": "edd02bfe-6be4-4400-862d-957466ba93b3",
+      "name": "XYZ School",
+      "slug": "xyz-school",
+      "logo_url": "http://xyz.localhost:8000/media/schools/logos/logo.png",
       "timezone": "America/Los_Angeles",
       "engine_version": "v1",
       "sso_provider": "google",
