@@ -310,13 +310,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "users",
+      "text": "rbac_schoolmember (SchoolMember)",
       "fontSize": 13,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "users"
+      "originalText": "rbac_schoolmember (SchoolMember)"
     },
     {
       "id": "t-users-cols",
@@ -344,13 +344,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, avatar_url\n   role (TEACHER|CHAIR|ADMIN|SUPER)\nFK supervisor_id -> users.id\n   is_active, last_login_at\n   deactivated_at (soft delete)",
+      "text": "PK id (uuid)\nFK school_id -> schools\nFK user_id -> auth_user (nullable)\n   email (uniq/school), full_name\nFK role_id -> rbac_role\nFK division_id, department_id\n   is_active (bool)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK id (uuid)\nFK school_id -> schools\n   email, full_name, avatar_url\n   role (TEACHER|CHAIR|ADMIN|SUPER)\nFK supervisor_id -> users.id\n   is_active, last_login_at\n   deactivated_at (soft delete)"
+      "originalText": "PK id (uuid)\nFK school_id -> schools\nFK user_id -> auth_user (nullable)\n   email (uniq/school), full_name\nFK role_id -> rbac_role\nFK division_id, department_id\n   is_active (bool)"
     },
     {
       "id": "t-auth",
@@ -1180,7 +1180,7 @@
       "x": 635,
       "y": 375,
       "width": 245,
-      "height": 95,
+      "height": 150,
       "angle": 0,
       "strokeColor": "#0284c7",
       "backgroundColor": "#ffffff",
@@ -1258,13 +1258,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "user_departments",
+      "text": "rbac_role & role_column_policy",
       "fontSize": 13,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "user_departments"
+      "originalText": "rbac_role & role_column_policy"
     },
     {
       "id": "t-udept-cols",
@@ -1272,7 +1272,7 @@
       "x": 643,
       "y": 409,
       "width": 229,
-      "height": 55,
+      "height": 112,
       "angle": 0,
       "strokeColor": "#1e293b",
       "backgroundColor": "transparent",
@@ -1292,13 +1292,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK FK user_id -> users\nPK FK department_id\n   is_chair (bool)",
+      "text": "Role: school_id, name, slug, sort_order\n   data_scope (OWN|DEPT|DIV|SCHOOL)\n   module_permissions (jsonb), mask_names\nPolicy: role_id, dataset_key, hide_table\n   hidden_columns (jsonb)\n   hidden_row_rules (jsonb)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK FK user_id -> users\nPK FK department_id\n   is_chair (bool)"
+      "originalText": "Role: school_id, name, slug, sort_order\n   data_scope (OWN|DEPT|DIV|SCHOOL)\n   module_permissions (jsonb), mask_names\nPolicy: role_id, dataset_key, hide_table\n   hidden_columns (jsonb)\n   hidden_row_rules (jsonb)"
     },
     {
       "id": "t-courses",

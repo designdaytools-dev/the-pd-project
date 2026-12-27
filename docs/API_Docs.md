@@ -20,6 +20,24 @@ Every incoming HTTP request passes through `common.tenancy.SchoolTenantMiddlewar
 
 ---
 
+## 1.5. Multi-Tenant RBAC & Server-Side Access Enforcement (`apps/rbac`)
+
+Every authenticated tenant endpoint enforces 3 server-side layers via `apps.rbac.permissions`:
+1. **Layer 1 — Module & School Feature Flag (`has_module_access`):**
+   - Verifies both `SchoolMember.is_active` and `School.is_active`.
+   - Checks `Role.module_permissions[module_key]` (customizable per school) AND `School.feature_flags[module_key]` (when the module is a school-gated flag).
+2. **Layer 2 — Tenant & Row-Level `data_scope` (`can_view_table`, `can_access_target`, `scope_queryset`):**
+   - Always filters by `school_id=member.school_id` first (cross-school access is unconditionally denied).
+   - Enforces `Role.data_scope`: `OWN` (own rows only), `DEPARTMENT` (own department), `DIVISION` (own division), or `SCHOOL` (entire school).
+   - Blocks access to any dataset/table where `RoleColumnPolicy.hide_table=True`.
+3. **Layer 3 — Server-Side Row/Column Stripping & Teacher Masking (`apply_table_policy`, `mask_teacher_identity`):**
+   - Merges `RoleColumnPolicy` for `dataset_key="all"` + specific `dataset_key`.
+   - Excludes rows matching declarative `hidden_row_rules` (`eq`, `neq`, `in`, `not_in`), strips `hidden_columns` (e.g., `student_external_id`), and replaces teacher names/emails with deterministic aliases (`Teacher #1`, …) when `Role.mask_teacher_names=True` or `School.feature_flags["deidentified_mode"]=True`.
+
+- **Default Seeded Roles (per school, in order):** `School Admin` (`SCHOOL`), `Division Head` (`DIVISION`), `Supervisor` (`DEPARTMENT`), `Department Chair` (`DEPARTMENT`), `Teacher` (`OWN`) — auto-seeded on `School` creation with `student_external_id` hidden by default. Schools may customize these or add arbitrary custom roles.
+
+---
+
 ## 2. Standard Error Envelope
 
 Domain rule violations (`common.errors.RuleViolation`) and API errors return a consistent JSON shape:
