@@ -29,13 +29,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "The PD Project — Complete Production Multi-Tenant PostgreSQL ERD (40 Tables / 6 Domains)",
+      "text": "The PD Project \u2014 Complete Production Multi-Tenant PostgreSQL ERD (40 Tables / 6 Domains)",
       "fontSize": 24,
       "fontFamily": 1,
       "textAlign": "center",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "The PD Project — Complete Production Multi-Tenant PostgreSQL ERD (40 Tables / 6 Domains)"
+      "originalText": "The PD Project \u2014 Complete Production Multi-Tenant PostgreSQL ERD (40 Tables / 6 Domains)"
     },
     {
       "id": "z1",
@@ -218,13 +218,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK id (uuid)\n   name, slug (unique)\n   sso_provider, sso_domain\n   logo_url, primary_color\n   min_responses (default 5)\n   heatmap_bands_json (jsonb)\n   ai_policy_text",
+      "text": "PK id (uuid)\n   name, slug (unique), logo, timezone\n   is_active, onboarding_status\n   engine_version (v1|v2), feature_flags (jsonb)\n   sso_provider, allowed_email_domains (jsonb)\n   allow_access_code_login, extra_config (jsonb)\n   + school_domains (domain, is_primary, is_verified)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK id (uuid)\n   name, slug (unique)\n   sso_provider, sso_domain\n   logo_url, primary_color\n   min_responses (default 5)\n   heatmap_bands_json (jsonb)\n   ai_policy_text"
+      "originalText": "PK id (uuid)\n   name, slug (unique), logo, timezone\n   is_active, onboarding_status\n   engine_version (v1|v2), feature_flags (jsonb)\n   sso_provider, allowed_email_domains (jsonb)\n   allow_access_code_login, extra_config (jsonb)\n   + school_domains (domain, is_primary, is_verified)"
     },
     {
       "id": "t-users",
@@ -1040,13 +1040,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK id (uuid)\nFK school_id\n   name (Spring 2026)\n   academic_year, sort_order\n   start_date, end_date",
+      "text": "PK id (uuid)\nFK school_id -> schools\n   name (Term 1 2025-26), is_current, is_active\n   start_date, end_date, extra_metadata (jsonb)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK id (uuid)\nFK school_id\n   name (Spring 2026)\n   academic_year, sort_order\n   start_date, end_date"
+      "originalText": "PK id (uuid)\nFK school_id -> schools\n   name (Term 1 2025-26), is_current, is_active\n   start_date, end_date, extra_metadata (jsonb)"
     },
     {
       "id": "t-depts",
@@ -1166,13 +1166,13 @@
       "updated": 1734357000000,
       "link": null,
       "locked": false,
-      "text": "PK id (uuid)\nFK school_id\n   name (Mathematics)\n   division (LOWER|MID|UP)",
+      "text": "PK id (uuid)\nFK school_id -> schools\n   name (Mathematics), is_active\n   extra_metadata (jsonb)\n   + divisions (school_id, name, extra_metadata)",
       "fontSize": 12,
       "fontFamily": 3,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "PK id (uuid)\nFK school_id\n   name (Mathematics)\n   division (LOWER|MID|UP)"
+      "originalText": "PK id (uuid)\nFK school_id -> schools\n   name (Mathematics), is_active\n   extra_metadata (jsonb)\n   + divisions (school_id, name, extra_metadata)"
     },
     {
       "id": "t-udept",
