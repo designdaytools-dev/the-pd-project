@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.schools",
+    "apps.rbac",
 ]
 
 MIDDLEWARE = [
@@ -104,6 +105,70 @@ UNFOLD = {
     "SITE_HEADER": "The PD Project",
     "SITE_SUBHEADER": "School Administration",
     "SITE_SYMBOL": "school",
+    "SHOW_HISTORY": True,
+    "SHOW_VIEW_ON_SITE": True,
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+        "navigation": [
+            {
+                "title": "Schools & Tenancy",
+                "separator": True,
+                "items": [
+                    {"title": "Schools", "icon": "school", "link": "/admin/schools/school/"},
+                    {
+                        "title": "School Domains",
+                        "icon": "language",
+                        "link": "/admin/schools/schooldomain/",
+                    },
+                    {
+                        "title": "Divisions",
+                        "icon": "account_tree",
+                        "link": "/admin/schools/division/",
+                    },
+                    {
+                        "title": "Departments",
+                        "icon": "workspaces",
+                        "link": "/admin/schools/department/",
+                    },
+                    {
+                        "title": "Academic Terms",
+                        "icon": "calendar_month",
+                        "link": "/admin/schools/academicterm/",
+                    },
+                ],
+            },
+            {
+                "title": "Roles & Access Control",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Roles",
+                        "icon": "admin_panel_settings",
+                        "link": "/admin/rbac/role/",
+                    },
+                    {
+                        "title": "Table & Column Policies",
+                        "icon": "table_chart",
+                        "link": "/admin/rbac/rolecolumnpolicy/",
+                    },
+                    {
+                        "title": "School Members",
+                        "icon": "groups",
+                        "link": "/admin/rbac/schoolmember/",
+                    },
+                ],
+            },
+            {
+                "title": "Platform Auth",
+                "separator": True,
+                "items": [
+                    {"title": "Users", "icon": "person", "link": "/admin/auth/user/"},
+                    {"title": "Groups", "icon": "badge", "link": "/admin/auth/group/"},
+                ],
+            },
+        ],
+    },
     "COLORS": {
         "primary": {
             "50": "oklch(97% .014 254.604)",

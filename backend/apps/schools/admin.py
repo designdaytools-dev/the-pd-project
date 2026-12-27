@@ -9,6 +9,7 @@ from unfold.widgets import (
     UnfoldBooleanSwitchWidget,
 )
 
+from apps.rbac.services import seed_default_roles
 from apps.schools.models import (
     DEFAULT_FEATURE_FLAGS,
     AcademicTerm,
@@ -189,6 +190,7 @@ class SchoolAdmin(ModelAdmin):
     search_fields = ("name", "slug", "domains__domain")
     prepopulated_fields = {"slug": ("name",)}
     inlines = (SchoolDomainInline,)
+    actions = ("seed_default_rbac_roles",)
 
     fieldsets = (
         (
@@ -218,7 +220,17 @@ class SchoolAdmin(ModelAdmin):
 
     def save_model(self, request, obj: School, form, change: bool) -> None:
         super().save_model(request, obj, form, change)
+        if not change:
+            seed_default_roles(obj)
         invalidate_school_domains_cache(obj)
+
+    @admin.action(description="Seed default RBAC roles for selected schools")
+    def seed_default_rbac_roles(self, request, queryset) -> None:
+        count = 0
+        for school in queryset:
+            seed_default_roles(school)
+            count += 1
+        self.message_user(request, f"Seeded default RBAC roles for {count} school(s).")
 
     def save_formset(self, request, form, formset, change: bool) -> None:
         super().save_formset(request, form, formset, change)
