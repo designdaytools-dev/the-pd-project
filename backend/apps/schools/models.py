@@ -14,6 +14,11 @@ DEFAULT_FEATURE_FLAGS: dict[str, bool] = {
     "ai_enabled": False,
     "growth_quadrant": False,
     "deidentified_mode": False,
+    "manage_roster": True,
+    "manage_access_codes": True,
+    "manage_roles": True,
+    "import_surveys": False,
+    "admin_setup": True,
 }
 
 

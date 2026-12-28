@@ -34,6 +34,11 @@ FEATURE_FLAG_LABELS: dict[str, str] = {
     "ai_enabled": "AI Tier (LLM synthesis & AI Agent)",
     "growth_quadrant": "Growth Correlation Quadrant (School-specific)",
     "deidentified_mode": "De-identified Mode (Mask teacher names)",
+    "manage_roster": "Staff Roster Management (Directory & CSV Import)",
+    "manage_access_codes": "Backup Access Code Generation",
+    "manage_roles": "Role & Permission Management",
+    "import_surveys": "Survey Dataset Import & Index Builder",
+    "admin_setup": "School Setup & Branding",
 }
 
 TIMEZONE_CHOICES: list[tuple[str, str]] = [
@@ -115,6 +120,36 @@ class SchoolAdminForm(forms.ModelForm):
         required=False,
         label=FEATURE_FLAG_LABELS["deidentified_mode"],
         initial=False,
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    flag_manage_roster = forms.BooleanField(
+        required=False,
+        label=FEATURE_FLAG_LABELS["manage_roster"],
+        initial=True,
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    flag_manage_access_codes = forms.BooleanField(
+        required=False,
+        label=FEATURE_FLAG_LABELS["manage_access_codes"],
+        initial=True,
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    flag_manage_roles = forms.BooleanField(
+        required=False,
+        label=FEATURE_FLAG_LABELS["manage_roles"],
+        initial=True,
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    flag_import_surveys = forms.BooleanField(
+        required=False,
+        label=FEATURE_FLAG_LABELS["import_surveys"],
+        initial=False,
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    flag_admin_setup = forms.BooleanField(
+        required=False,
+        label=FEATURE_FLAG_LABELS["admin_setup"],
+        initial=True,
         widget=UnfoldBooleanSwitchWidget(),
     )
 

@@ -106,6 +106,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/access-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Access Codes */
+        get: operations["apps_accounts_api_list_access_codes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/access-codes/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Access Codes Endpoint */
+        post: operations["apps_accounts_api_generate_access_codes_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/access-codes/{code_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Access Code Endpoint */
+        delete: operations["apps_accounts_api_revoke_access_code_endpoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/schools/current": {
         parameters: {
             query?: never;
@@ -123,6 +174,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schools/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Settings */
+        get: operations["apps_schools_api_get_admin_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Admin Settings */
+        patch: operations["apps_schools_api_patch_admin_settings"];
+        trace?: never;
+    };
+    "/api/v1/schools/admin/divisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Division */
+        post: operations["apps_schools_api_post_division"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/divisions/{division_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Del Division */
+        delete: operations["apps_schools_api_del_division"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Department */
+        post: operations["apps_schools_api_post_department"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/departments/{department_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Del Department */
+        delete: operations["apps_schools_api_del_department"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Term */
+        post: operations["apps_schools_api_post_term"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/terms/{term_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Del Term */
+        delete: operations["apps_schools_api_del_term"];
+        options?: never;
+        head?: never;
+        /** Patch Term */
+        patch: operations["apps_schools_api_patch_term"];
+        trace?: never;
+    };
     "/api/v1/roster/members": {
         parameters: {
             query?: never;
@@ -133,7 +305,8 @@ export interface paths {
         /** List Roster Members */
         get: operations["apps_rbac_api_list_roster_members"];
         put?: never;
-        post?: never;
+        /** Create Roster Member */
+        post: operations["apps_rbac_api_create_roster_member"];
         delete?: never;
         options?: never;
         head?: never;
@@ -172,6 +345,76 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roster/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Roster Options */
+        get: operations["apps_rbac_api_get_roster_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roster/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Roster Member */
+        patch: operations["apps_rbac_api_patch_roster_member"];
+        trace?: never;
+    };
+    "/api/v1/rbac/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List School Roles */
+        get: operations["apps_rbac_api_list_school_roles"];
+        put?: never;
+        /** Create Role Endpoint */
+        post: operations["apps_rbac_api_create_role_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rbac/roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Role Endpoint */
+        delete: operations["apps_rbac_api_delete_role_endpoint"];
+        options?: never;
+        head?: never;
+        /** Update Role Endpoint */
+        patch: operations["apps_rbac_api_update_role_endpoint"];
         trace?: never;
     };
 }
@@ -253,6 +496,83 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** AccessCodeItemOut */
+        AccessCodeItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /** Member Name */
+            member_name: string;
+            /** Member Email */
+            member_email: string;
+            /** Code Prefix */
+            code_prefix: string;
+            /** Status */
+            status: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Used At */
+            used_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AccessCodeListOut */
+        AccessCodeListOut: {
+            /** Codes */
+            codes: components["schemas"]["AccessCodeItemOut"][];
+        };
+        /** AccessCodeGenerateOut */
+        AccessCodeGenerateOut: {
+            /** Codes */
+            codes: components["schemas"]["GeneratedAccessCodeOut"][];
+        };
+        /** GeneratedAccessCodeOut */
+        GeneratedAccessCodeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /** Member Name */
+            member_name: string;
+            /** Member Email */
+            member_email: string;
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** AccessCodeGenerateIn */
+        AccessCodeGenerateIn: {
+            /** Member Ids */
+            member_ids?: string[] | null;
+            /**
+             * Ttl Hours
+             * @default 24
+             */
+            ttl_hours: number;
+        };
         /** SchoolPortalOut */
         SchoolPortalOut: {
             /**
@@ -275,6 +595,104 @@ export interface components {
             /** Allow Access Code Login */
             allow_access_code_login: boolean;
         };
+        /** AcademicTermOut */
+        AcademicTermOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Is Current */
+            is_current: boolean;
+        };
+        /** OrgUnitOut */
+        OrgUnitOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** SchoolAdminSettingsOut */
+        SchoolAdminSettingsOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Timezone */
+            timezone: string;
+            /** Sso Provider */
+            sso_provider: string;
+            /** Allow Access Code Login */
+            allow_access_code_login: boolean;
+            /** Allowed Email Domains */
+            allowed_email_domains: string[];
+            /** Divisions */
+            divisions: components["schemas"]["OrgUnitOut"][];
+            /** Departments */
+            departments: components["schemas"]["OrgUnitOut"][];
+            /** Terms */
+            terms: components["schemas"]["AcademicTermOut"][];
+        };
+        /** SchoolAdminSettingsUpdateIn */
+        SchoolAdminSettingsUpdateIn: {
+            /** Timezone */
+            timezone?: string | null;
+            /** Allow Access Code Login */
+            allow_access_code_login?: boolean | null;
+            /** Allowed Email Domains */
+            allowed_email_domains?: string[] | null;
+        };
+        /** OrgUnitCreateIn */
+        OrgUnitCreateIn: {
+            /** Name */
+            name: string;
+        };
+        /** OkOut */
+        OkOut: {
+            /** Ok */
+            ok: boolean;
+        };
+        /** AcademicTermCreateIn */
+        AcademicTermCreateIn: {
+            /** Name */
+            name: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Is Current
+             * @default false
+             */
+            is_current: boolean;
+        };
+        /** AcademicTermUpdateIn */
+        AcademicTermUpdateIn: {
+            /** Name */
+            name?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Is Current */
+            is_current?: boolean | null;
+        };
         /** RosterMembersOut */
         RosterMembersOut: {
             /** Total */
@@ -291,6 +709,65 @@ export interface components {
             members: {
                 [key: string]: unknown;
             }[];
+        };
+        /** RosterMemberSingleOut */
+        RosterMemberSingleOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Role Id
+             * Format: uuid
+             */
+            role_id: string;
+            /** Role */
+            role: string;
+            /** Division Id */
+            division_id?: string | null;
+            /** Division */
+            division: string;
+            /** Department Id */
+            department_id?: string | null;
+            /** Department */
+            department: string;
+            /** Supervisor Id */
+            supervisor_id?: string | null;
+            /** Supervisor Email */
+            supervisor_email: string;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** RosterMemberCreateIn */
+        RosterMemberCreateIn: {
+            /** Email */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /**
+             * Role Id
+             * Format: uuid
+             */
+            role_id: string;
+            /** Division Id */
+            division_id?: string | null;
+            /** Department Id */
+            department_id?: string | null;
+            /** Supervisor Id */
+            supervisor_id?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
         };
         /** RosterImportPreviewOut */
         RosterImportPreviewOut: {
@@ -371,6 +848,116 @@ export interface components {
             extra_columns: string[];
             /** Warnings */
             warnings: components["schemas"]["RosterWarningOut"][];
+        };
+        /** RosterOptionOut */
+        RosterOptionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** RosterOptionsOut */
+        RosterOptionsOut: {
+            /** Roles */
+            roles: components["schemas"]["RosterOptionOut"][];
+            /** Divisions */
+            divisions: components["schemas"]["RosterOptionOut"][];
+            /** Departments */
+            departments: components["schemas"]["RosterOptionOut"][];
+            /** Supervisors */
+            supervisors: components["schemas"]["RosterSupervisorOptionOut"][];
+        };
+        /** RosterSupervisorOptionOut */
+        RosterSupervisorOptionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+        };
+        /** RosterMemberUpdateIn */
+        RosterMemberUpdateIn: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Role Id */
+            role_id?: string | null;
+            /** Division Id */
+            division_id?: string | null;
+            /** Department Id */
+            department_id?: string | null;
+            /** Supervisor Id */
+            supervisor_id?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
+        /** RoleItemOut */
+        RoleItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description: string;
+            /** Data Scope */
+            data_scope: string;
+            /** Mask Teacher Names */
+            mask_teacher_names: boolean;
+            /** Is System Default */
+            is_system_default: boolean;
+            /** Member Count */
+            member_count: number;
+            /** Module Permissions */
+            module_permissions: {
+                [key: string]: boolean;
+            };
+        };
+        /** RolesListOut */
+        RolesListOut: {
+            /** School Feature Flags */
+            school_feature_flags: {
+                [key: string]: boolean;
+            };
+            /** Roles */
+            roles: components["schemas"]["RoleItemOut"][];
+        };
+        /** RoleWriteIn */
+        RoleWriteIn: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Data Scope
+             * @default OWN
+             */
+            data_scope: string;
+            /**
+             * Mask Teacher Names
+             * @default false
+             */
+            mask_teacher_names: boolean;
+            /**
+             * Module Permissions
+             * @default {}
+             */
+            module_permissions: {
+                [key: string]: boolean;
+            };
         };
     };
     responses: never;
@@ -577,6 +1164,72 @@ export interface operations {
             };
         };
     };
+    apps_accounts_api_list_access_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessCodeListOut"];
+                };
+            };
+        };
+    };
+    apps_accounts_api_generate_access_codes_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessCodeGenerateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessCodeGenerateOut"];
+                };
+            };
+        };
+    };
+    apps_accounts_api_revoke_access_code_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutOut"];
+                };
+            };
+        };
+    };
     apps_schools_api_get_current_school: {
         parameters: {
             query?: never;
@@ -606,6 +1259,214 @@ export interface operations {
             };
         };
     };
+    apps_schools_api_get_admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolAdminSettingsOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_patch_admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolAdminSettingsUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolAdminSettingsOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_post_division: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgUnitCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_del_division: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                division_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_post_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgUnitCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_del_department: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                department_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_post_term: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcademicTermCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademicTermOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_del_term: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_patch_term: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcademicTermUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademicTermOut"];
+                };
+            };
+        };
+    };
     apps_rbac_api_list_roster_members: {
         parameters: {
             query?: {
@@ -626,6 +1487,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterMembersOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_create_roster_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterMemberCreateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterMemberSingleOut"];
                 };
             };
         };
@@ -690,6 +1575,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterImportCommitOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_get_roster_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOptionsOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_patch_roster_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterMemberUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterMemberSingleOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_list_school_roles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolesListOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_create_role_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleWriteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleItemOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_delete_role_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+        };
+    };
+    apps_rbac_api_update_role_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleWriteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleItemOut"];
                 };
             };
         };

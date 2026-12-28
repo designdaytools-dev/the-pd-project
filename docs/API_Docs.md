@@ -206,6 +206,28 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 - **Auth:** Django session cookie + 4-layer tenant check.
 - **Responses:** `200 OK` (`{school, member, module_permissions, csrf_token}`), `401 Unauthorized`, `403 Forbidden` (`tenant_mismatch` / `forbidden`), `404 Not Found`.
 
-#### `POST /api/v1/auth/logout`
+### `POST /api/v1/auth/logout`
 - **Auth:** Django session auth (`django_auth`, CSRF required).
 - **Responses:** `200 OK` (`{"ok": true}`), `401 Unauthorized`.
+
+---
+
+### School Admin Management Endpoints
+
+All endpoints below require Django session auth (`django_auth`), 4-layer tenant isolation (`request.school`), `X-CSRFToken` on mutating requests, and the corresponding granular `module_permissions` flag (`School.feature_flags ∩ Role.module_permissions`):
+
+- **Single Staff CRUD (`manage_roster`):**
+  - `GET /api/v1/roster/options` — returns `{roles, divisions, departments, supervisors}` for `request.school`.
+  - `POST /api/v1/roster/members` — creates a single staff member (`email`, `full_name`, `role_id`, `division_id?`, `department_id?`, `supervisor_id?`, `is_active`).
+  - `PATCH /api/v1/roster/members/{member_id}` — updates a staff member's profile, role, org assignment, or active status (cannot deactivate self).
+- **Backup Access Codes (`manage_access_codes`):**
+  - `GET /api/v1/accounts/access-codes` — lists recent access codes (`code_prefix`, `status`: `active`/`used`/`expired`, `expires_at`, `used_at`; never returns raw code).
+  - `POST /api/v1/accounts/access-codes/generate` — generates single-use codes for `{member_ids?, ttl_hours}` (defaults to all active staff when `member_ids` is omitted) and returns plaintext codes once.
+  - `DELETE /api/v1/accounts/access-codes/{code_id}` — revokes an active code immediately.
+- **Roles & Permissions (`manage_roles`):**
+  - `GET /api/v1/rbac/roles` — returns `{school_feature_flags, roles}` with member counts and module permissions.
+  - `POST /api/v1/rbac/roles` & `PATCH /api/v1/rbac/roles/{role_id}` — creates/updates roles; server clamps `module_permissions` to `school.feature_flags` and always forces `edit_raw_responses=False`.
+  - `DELETE /api/v1/rbac/roles/{role_id}` — deletes a non-system role with zero assigned members.
+- **School Setup & Org Structure (`admin_setup`):**
+  - `GET /api/v1/schools/admin/settings` & `PATCH /api/v1/schools/admin/settings` — reads/updates `timezone`, `allow_access_code_login`, `allowed_email_domains`, plus lists `divisions`, `departments`, `terms`.
+  - `POST/DELETE /api/v1/schools/admin/divisions`, `POST/DELETE /api/v1/schools/admin/departments`, `POST/PATCH/DELETE /api/v1/schools/admin/terms` — CRUD for school divisions, departments, and academic terms (setting `is_current=True` clears previous current term).

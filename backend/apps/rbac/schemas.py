@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 from ninja import Schema
 
@@ -54,3 +55,84 @@ class RosterMembersOut(Schema):
     columns: list[str]
     extra_columns: list[str]
     members: list[dict[str, Any]]
+
+
+class RosterOptionOut(Schema):
+    id: UUID
+    name: str
+
+
+class RosterSupervisorOptionOut(Schema):
+    id: UUID
+    full_name: str
+    email: str
+
+
+class RosterOptionsOut(Schema):
+    roles: list[RosterOptionOut]
+    divisions: list[RosterOptionOut]
+    departments: list[RosterOptionOut]
+    supervisors: list[RosterSupervisorOptionOut]
+
+
+class RosterMemberCreateIn(Schema):
+    email: str
+    full_name: str = ""
+    role_id: UUID
+    division_id: UUID | None = None
+    department_id: UUID | None = None
+    supervisor_id: UUID | None = None
+    is_active: bool = True
+
+
+class RosterMemberUpdateIn(Schema):
+    full_name: str | None = None
+    role_id: UUID | None = None
+    division_id: UUID | None = None
+    department_id: UUID | None = None
+    supervisor_id: UUID | None = None
+    is_active: bool | None = None
+
+
+class RosterMemberSingleOut(Schema):
+    id: UUID
+    email: str
+    full_name: str
+    role_id: UUID
+    role: str
+    division_id: UUID | None = None
+    division: str
+    department_id: UUID | None = None
+    department: str
+    supervisor_id: UUID | None = None
+    supervisor_email: str
+    is_active: bool
+
+
+class RoleItemOut(Schema):
+    id: UUID
+    name: str
+    slug: str
+    description: str
+    data_scope: str
+    mask_teacher_names: bool
+    is_system_default: bool
+    member_count: int
+    module_permissions: dict[str, bool]
+
+
+class RolesListOut(Schema):
+    school_feature_flags: dict[str, bool]
+    roles: list[RoleItemOut]
+
+
+class RoleWriteIn(Schema):
+    name: str
+    description: str = ""
+    data_scope: str = "OWN"
+    mask_teacher_names: bool = False
+    module_permissions: dict[str, bool] = {}
+
+
+class OkOut(Schema):
+    ok: bool

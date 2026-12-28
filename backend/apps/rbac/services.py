@@ -56,6 +56,8 @@ DEFAULT_ROLE_SPECS: tuple[DefaultRoleSpec, ...] = (
             admin_setup=True,
             manage_roles=True,
             manage_roster=True,
+            manage_access_codes=True,
+            import_surveys=True,
         ),
     ),
     DefaultRoleSpec(
