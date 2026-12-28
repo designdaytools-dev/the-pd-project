@@ -23,6 +23,8 @@ DEFAULT_MODULE_PERMISSIONS: dict[str, bool] = {
     "admin_setup": False,
     "manage_roles": False,
     "manage_roster": False,
+    "manage_access_codes": False,
+    "import_surveys": False,
 }
 
 

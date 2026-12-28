@@ -1,37 +1,44 @@
 from urllib.parse import urlencode
+from uuid import UUID
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
-from django.middleware.csrf import CsrfViewMiddleware, get_token
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect
+from django.utils import timezone
 from ninja import Router
 from ninja.security import django_auth
 
-from apps.accounts.schemas import AccessCodeLoginIn, AuthSessionOut, LogoutOut
+from apps.accounts.models import AccessCode
+from apps.accounts.schemas import (
+    AccessCodeGenerateIn,
+    AccessCodeGenerateOut,
+    AccessCodeListOut,
+    AccessCodeLoginIn,
+    AuthSessionOut,
+    LogoutOut,
+)
 from apps.accounts.selectors import resolve_session_member
 from apps.accounts.services import (
     build_google_auth_url,
     complete_google_oauth,
+    generate_bulk_access_codes,
     logout_session,
     redeem_access_code,
 )
 from apps.rbac.models import DEFAULT_MODULE_PERMISSIONS, SchoolMember
+from apps.rbac.permissions import has_module_access
 from apps.schools.models import DEFAULT_FEATURE_FLAGS
 from apps.schools.schemas import ErrorOut
+from common.csrf import enforce_csrf
 from common.errors import RuleViolation
 
 router = Router(tags=["auth"])
+access_codes_router = Router(tags=["access-codes"], auth=django_auth)
 
 
 def _enforce_csrf(request: HttpRequest) -> None:
-    middleware = CsrfViewMiddleware(lambda _req: HttpResponse())
-    reason = middleware.process_view(request, lambda _req: HttpResponse(), (), {})
-    if reason is not None:
-        raise RuleViolation(
-            "CSRF verification failed. Please refresh and try again.",
-            code="csrf_failed",
-            status_code=403,
-        )
+    enforce_csrf(request)
 
 
 def _effective_module_permissions(member: SchoolMember) -> dict[str, bool]:
@@ -127,3 +134,87 @@ def get_current_session(request: HttpRequest):
 def logout_current_session(request: HttpRequest):
     logout_session(request)
     return 200, {"ok": True}
+
+
+@access_codes_router.get("", response=AccessCodeListOut)
+def list_access_codes(request: HttpRequest):
+    member = resolve_session_member(request)
+    if not has_module_access(member, "manage_access_codes"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    now = timezone.now()
+    qs = (
+        AccessCode.objects.filter(school_id=member.school_id)
+        .select_related("member")
+        .order_by("-created_at")[:100]
+    )
+    items = []
+    for code in qs:
+        if code.used_at is not None:
+            status = "used"
+        elif code.expires_at <= now:
+            status = "expired"
+        else:
+            status = "active"
+        items.append(
+            {
+                "id": code.id,
+                "member_id": code.member_id,
+                "member_name": code.member.full_name,
+                "member_email": code.member.email,
+                "code_prefix": code.code_prefix,
+                "status": status,
+                "expires_at": code.expires_at,
+                "used_at": code.used_at,
+                "created_at": code.created_at,
+            }
+        )
+    return {"codes": items}
+
+
+@access_codes_router.post("/generate", response=AccessCodeGenerateOut)
+def generate_access_codes_endpoint(request: HttpRequest, payload: AccessCodeGenerateIn):
+    _enforce_csrf(request)
+    member = resolve_session_member(request)
+    if not has_module_access(member, "manage_access_codes"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    safe_ttl = max(1, min(payload.ttl_hours, 168))
+    qs = SchoolMember.objects.filter(school_id=member.school_id, is_active=True)
+    if payload.member_ids:
+        qs = qs.filter(id__in=payload.member_ids)
+    targets = list(qs.order_by("full_name", "email"))
+    if not targets:
+        raise RuleViolation("No active staff members matched the selection.", status_code=400)
+    generated = generate_bulk_access_codes(
+        school=member.school,
+        members=targets,
+        created_by=request.user,
+        ttl_hours=safe_ttl,
+    )
+    return {
+        "codes": [
+            {
+                "id": item.access_code.id,
+                "member_id": item.access_code.member_id,
+                "member_name": item.access_code.member.full_name,
+                "member_email": item.access_code.member.email,
+                "code": item.raw_code,
+                "expires_at": item.access_code.expires_at,
+            }
+            for item in generated
+        ]
+    }
+
+
+@access_codes_router.delete("/{code_id}", response=LogoutOut)
+def revoke_access_code_endpoint(request: HttpRequest, code_id: UUID):
+    _enforce_csrf(request)
+    member = resolve_session_member(request)
+    if not has_module_access(member, "manage_access_codes"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    code = AccessCode.objects.filter(school_id=member.school_id, id=code_id).first()
+    if code is None:
+        raise RuleViolation("Access code not found.", code="not_found", status_code=404)
+    if code.used_at is None and code.expires_at > timezone.now():
+        code.expires_at = timezone.now()
+        code.save(update_fields=["expires_at"])
+    return {"ok": True}

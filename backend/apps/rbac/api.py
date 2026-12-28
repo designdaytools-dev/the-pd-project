@@ -1,14 +1,22 @@
 import json
 from typing import Annotated, Any
+from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpRequest
 from ninja import File, Form, Router
 from ninja.files import UploadedFile
 from ninja.security import django_auth
 
 from apps.accounts.selectors import resolve_session_member
-from apps.rbac.models import SchoolMember
+from apps.rbac.admin_services import (
+    create_school_role,
+    create_staff_member,
+    delete_school_role,
+    update_school_role,
+    update_staff_member,
+)
+from apps.rbac.models import DEFAULT_MODULE_PERMISSIONS, Role, SchoolMember
 from apps.rbac.permissions import (
     apply_table_policy,
     can_view_table,
@@ -22,9 +30,17 @@ from apps.rbac.roster_import import (
     preview_roster_import,
 )
 from apps.rbac.schemas import (
+    OkOut,
+    RoleItemOut,
+    RolesListOut,
+    RoleWriteIn,
     RosterImportCommitOut,
     RosterImportPreviewOut,
+    RosterMemberCreateIn,
+    RosterMemberSingleOut,
     RosterMembersOut,
+    RosterMemberUpdateIn,
+    RosterOptionsOut,
 )
 from apps.rbac.selectors import (
     ROSTER_DATASET_KEY,
@@ -32,9 +48,12 @@ from apps.rbac.selectors import (
     get_roster_extra_columns,
     get_school_roster_members,
 )
+from apps.schools.models import DEFAULT_FEATURE_FLAGS, Department, Division
+from common.csrf import enforce_csrf
 from common.errors import RuleViolation
 
 router = Router(tags=["roster"], auth=django_auth)
+roles_router = Router(tags=["rbac"], auth=django_auth)
 
 
 def _resolve_request_member(request: HttpRequest) -> SchoolMember:
@@ -198,3 +217,156 @@ def commit_roster_upload(
         filename=file.name or "",
         column_mapping=parsed_mapping,
     )
+
+
+def _serialize_single_member(item: SchoolMember) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "email": item.email,
+        "full_name": item.full_name,
+        "role_id": item.role_id,
+        "role": item.role.name,
+        "division_id": item.division_id,
+        "division": item.division.name if item.division else "",
+        "department_id": item.department_id,
+        "department": item.department.name if item.department else "",
+        "supervisor_id": item.supervisor_id,
+        "supervisor_email": item.supervisor.email if item.supervisor else "",
+        "is_active": item.is_active,
+    }
+
+
+@router.get("/options", response=RosterOptionsOut)
+def get_roster_options(request: HttpRequest):
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roster"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    school_id = member.school_id
+    return {
+        "roles": list(Role.objects.filter(school_id=school_id).values("id", "name")),
+        "divisions": list(Division.objects.filter(school_id=school_id).values("id", "name")),
+        "departments": list(Department.objects.filter(school_id=school_id).values("id", "name")),
+        "supervisors": list(
+            SchoolMember.objects.filter(school_id=school_id, is_active=True)
+            .order_by("full_name", "email")
+            .values("id", "full_name", "email")
+        ),
+    }
+
+
+@router.post("/members", response=RosterMemberSingleOut)
+def create_roster_member(request: HttpRequest, payload: RosterMemberCreateIn):
+    enforce_csrf(request)
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roster"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    created = create_staff_member(
+        school=member.school,
+        email=payload.email,
+        full_name=payload.full_name,
+        role_id=payload.role_id,
+        division_id=payload.division_id,
+        department_id=payload.department_id,
+        supervisor_id=payload.supervisor_id,
+        is_active=payload.is_active,
+    )
+    return _serialize_single_member(created)
+
+
+@router.patch("/members/{member_id}", response=RosterMemberSingleOut)
+def patch_roster_member(request: HttpRequest, member_id: UUID, payload: RosterMemberUpdateIn):
+    enforce_csrf(request)
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roster"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    updated = update_staff_member(
+        actor=member,
+        member_id=member_id,
+        full_name=payload.full_name,
+        role_id=payload.role_id,
+        division_id=payload.division_id,
+        department_id=payload.department_id,
+        supervisor_id=payload.supervisor_id,
+        is_active=payload.is_active,
+        fields_set=set(payload.model_fields_set),
+    )
+    return _serialize_single_member(updated)
+
+
+def _serialize_role(role: Role, member_count: int) -> dict[str, Any]:
+    raw_perms = role.module_permissions if isinstance(role.module_permissions, dict) else {}
+    perms = {k: bool(raw_perms.get(k, v)) for k, v in DEFAULT_MODULE_PERMISSIONS.items()}
+    return {
+        "id": role.id,
+        "name": role.name,
+        "slug": role.slug,
+        "description": role.description,
+        "data_scope": role.data_scope,
+        "mask_teacher_names": role.mask_teacher_names,
+        "is_system_default": role.is_system_default,
+        "member_count": member_count,
+        "module_permissions": perms,
+    }
+
+
+@roles_router.get("/roles", response=RolesListOut)
+def list_school_roles(request: HttpRequest):
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roles"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    raw_flags = member.school.feature_flags if isinstance(member.school.feature_flags, dict) else {}
+    school_flags = {k: bool(raw_flags.get(k, v)) for k, v in DEFAULT_FEATURE_FLAGS.items()}
+    roles = (
+        Role.objects.filter(school_id=member.school_id)
+        .annotate(member_total=Count("members"))
+        .order_by("sort_order", "name")
+    )
+    return {
+        "school_feature_flags": school_flags,
+        "roles": [_serialize_role(r, r.member_total) for r in roles],
+    }
+
+
+@roles_router.post("/roles", response=RoleItemOut)
+def create_role_endpoint(request: HttpRequest, payload: RoleWriteIn):
+    enforce_csrf(request)
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roles"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    role = create_school_role(
+        school=member.school,
+        name=payload.name,
+        description=payload.description,
+        data_scope=payload.data_scope,
+        mask_teacher_names=payload.mask_teacher_names,
+        module_permissions=payload.module_permissions,
+    )
+    return _serialize_role(role, 0)
+
+
+@roles_router.patch("/roles/{role_id}", response=RoleItemOut)
+def update_role_endpoint(request: HttpRequest, role_id: UUID, payload: RoleWriteIn):
+    enforce_csrf(request)
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roles"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    role = update_school_role(
+        school=member.school,
+        role_id=role_id,
+        name=payload.name,
+        description=payload.description,
+        data_scope=payload.data_scope,
+        mask_teacher_names=payload.mask_teacher_names,
+        module_permissions=payload.module_permissions,
+    )
+    return _serialize_role(role, role.members.count())
+
+
+@roles_router.delete("/roles/{role_id}", response=OkOut)
+def delete_role_endpoint(request: HttpRequest, role_id: UUID):
+    enforce_csrf(request)
+    member = _resolve_request_member(request)
+    if not has_module_access(member, "manage_roles"):
+        raise RuleViolation("Permission denied.", code="forbidden", status_code=403)
+    delete_school_role(school=member.school, role_id=role_id)
+    return {"ok": True}

@@ -52,9 +52,11 @@ MODULE_PERMISSION_LABELS: dict[str, str] = {
     "raw_responses": "Raw Responses Explorer",
     "edit_raw_responses": "Edit Raw Responses (Audit logged)",
     "export_csv": "Export CSV Data",
-    "admin_setup": "Admin Setup & Imports",
+    "admin_setup": "Admin Setup & School Branding",
     "manage_roles": "Manage Roles & Table Policies",
     "manage_roster": "Manage Staff Roster",
+    "manage_access_codes": "Generate & Manage Backup Access Codes",
+    "import_surveys": "Import Survey Datasets & Map Indices",
 }
 
 
@@ -122,6 +124,16 @@ class RoleAdminForm(forms.ModelForm):
     perm_manage_roster = forms.BooleanField(
         required=False,
         label=MODULE_PERMISSION_LABELS["manage_roster"],
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    perm_manage_access_codes = forms.BooleanField(
+        required=False,
+        label=MODULE_PERMISSION_LABELS["manage_access_codes"],
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+    perm_import_surveys = forms.BooleanField(
+        required=False,
+        label=MODULE_PERMISSION_LABELS["import_surveys"],
         widget=UnfoldBooleanSwitchWidget(),
     )
 

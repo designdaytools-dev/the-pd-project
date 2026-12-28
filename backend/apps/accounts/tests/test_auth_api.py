@@ -205,3 +205,38 @@ def test_google_sso_cross_school_state_and_disabled_provider(settings):
     disabled_start = client.get("/api/v1/auth/google/start", HTTP_HOST="codeonly.localhost")
     assert disabled_start.status_code == 302
     assert "error=sso_not_enabled" in disabled_start["Location"]
+
+
+@pytest.mark.django_db
+def test_auth_me_intersects_school_feature_flags_and_granular_admin_permissions():
+    cache.clear()
+    school = _create_school("flags-school", "flags.localhost")
+    school.feature_flags["insights"] = False
+    school.feature_flags["import_surveys"] = False
+    school.feature_flags["manage_access_codes"] = True
+    school.feature_flags["manage_roster"] = True
+    school.save(update_fields=["feature_flags"])
+
+    admin_role = Role.objects.get(school=school, slug="school-admin")
+    member = upsert_school_member(school=school, email="admin@flags.edu", role=admin_role)
+    generated = auth_services.generate_access_code(member=member)
+
+    client = Client()
+    client.get("/api/v1/schools/current", HTTP_HOST="flags.localhost")
+    csrf = client.cookies["csrftoken"].value
+    login_res = client.post(
+        "/api/v1/auth/access-code",
+        data={"code": generated.raw_code},
+        content_type="application/json",
+        HTTP_HOST="flags.localhost",
+        HTTP_X_CSRFTOKEN=csrf,
+    )
+    assert login_res.status_code == 200
+
+    me_res = client.get("/api/v1/auth/me", HTTP_HOST="flags.localhost")
+    assert me_res.status_code == 200
+    perms = me_res.json()["module_permissions"]
+    assert perms["insights"] is False
+    assert perms["import_surveys"] is False
+    assert perms["manage_roster"] is True
+    assert perms["manage_access_codes"] is True
