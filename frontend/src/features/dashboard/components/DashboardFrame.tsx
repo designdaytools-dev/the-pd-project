@@ -9,6 +9,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  Settings,
   Shield,
   Target,
 } from "lucide-react";
@@ -78,6 +79,10 @@ function NavIcon({ id }: { id: DashboardNavId }) {
     case "admin":
       return (
         <Shield className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+      );
+    case "settings":
+      return (
+        <Settings className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
       );
   }
 }

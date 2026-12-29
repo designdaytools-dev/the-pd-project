@@ -1,10 +1,5 @@
-import type { Metadata } from "next";
-import { SchoolSetupContainer } from "@/features/school-admin";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "School Setup | The PD Project",
-};
-
-export default function AdminSetupPage() {
-  return <SchoolSetupContainer />;
+export default function AdminSetupRedirectPage() {
+  redirect("/dashboard/admin/settings");
 }
