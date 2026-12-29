@@ -2,6 +2,12 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  BillingLockBanner,
+  isSchoolSuspended,
+  resolveBillingBanner,
+  SuspendedAccountContainer,
+} from "@/features/billing";
 import { DashboardFrame } from "../components/DashboardFrame";
 import {
   DashboardErrorState,
@@ -27,6 +33,8 @@ export function DashboardLayoutContainer({
 
   const {
     session,
+    billingStatus,
+    isSchoolLoading,
     isLoading,
     isError,
     refetchSession,
@@ -40,13 +48,38 @@ export function DashboardLayoutContainer({
     navItems,
   } = useDashboardShell();
 
+  function handleLogout() {
+    logout(undefined, {
+      onSettled: () => {
+        router.replace("/login");
+      },
+    });
+  }
+
   useEffect(() => {
-    if (!isLoading && !isError && session === null) {
+    if (
+      !isSchoolSuspended(billingStatus) &&
+      !isLoading &&
+      !isError &&
+      session === null
+    ) {
       router.replace("/login");
     }
-  }, [isLoading, isError, session, router]);
+  }, [billingStatus, isLoading, isError, session, router]);
 
-  if (isLoading) {
+  if (isSchoolSuspended(billingStatus)) {
+    return (
+      <SuspendedAccountContainer
+        schoolName={schoolName}
+        schoolLogoUrl={schoolLogoUrl}
+        schoolInitials={schoolInitials}
+        isLoggingOut={isLoggingOut}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (isLoading || (isError && isSchoolLoading)) {
     return <DashboardSkeleton />;
   }
 
@@ -59,6 +92,8 @@ export function DashboardLayoutContainer({
   }
 
   const permissions = session.module_permissions;
+  const hasAdminSetup = Boolean(permissions.admin_setup);
+  const bannerKind = resolveBillingBanner({ billingStatus, hasAdminSetup });
   const sections = getFilteredNavSections(permissions);
   const { sectionId, subItemId } = resolveActiveNavFromPath(
     pathname,
@@ -80,14 +115,6 @@ export function DashboardLayoutContainer({
     if (id !== "home") {
       setIsRailExpanded(true);
     }
-  }
-
-  function handleLogout() {
-    logout(undefined, {
-      onSuccess: () => {
-        router.replace("/login");
-      },
-    });
   }
 
   return (
@@ -113,6 +140,9 @@ export function DashboardLayoutContainer({
       onSidebarSearchChange={setSidebarSearch}
       onToggleRail={() => setIsRailExpanded((prev) => !prev)}
       onLogout={handleLogout}
+      topBanner={
+        <BillingLockBanner kind={bannerKind} hasAdminSetup={hasAdminSetup} />
+      }
     >
       {children}
     </DashboardFrame>

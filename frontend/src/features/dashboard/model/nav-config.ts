@@ -207,6 +207,13 @@ export const NAV_SECTIONS: readonly NavSectionConfig[] = [
             icon: "calendar",
             requiresAny: ["admin_setup"],
           },
+          {
+            id: "settings-billing",
+            label: "Billing & Invoices",
+            href: "/dashboard/admin/billing",
+            icon: "receipt",
+            requiresAny: ["admin_setup"],
+          },
         ],
       },
     ],

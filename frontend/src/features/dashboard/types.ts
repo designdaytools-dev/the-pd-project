@@ -27,7 +27,8 @@ export type SidebarSubIcon =
   | "upload"
   | "key"
   | "shield"
-  | "settings";
+  | "settings"
+  | "receipt";
 
 export interface SidebarSubItem {
   id: string;

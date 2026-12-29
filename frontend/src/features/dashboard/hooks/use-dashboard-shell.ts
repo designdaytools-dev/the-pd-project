@@ -43,10 +43,13 @@ export function useDashboardShell() {
   const member = session?.member ?? null;
   const schoolName = schoolQuery.school?.name ?? session?.school.name ?? "";
   const schoolLogoUrl = schoolQuery.school?.logo_url ?? null;
+  const billingStatus = schoolQuery.school?.billing_status ?? null;
   const permissions = session?.module_permissions;
 
   return {
     session,
+    billingStatus,
+    isSchoolLoading: schoolQuery.isLoading,
     isLoading: sessionQuery.isLoading,
     isError: sessionQuery.isError,
     refetchSession: () => {

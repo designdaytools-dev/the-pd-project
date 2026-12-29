@@ -154,6 +154,7 @@ export function LoginCard({
   const provider = school.sso_provider.toLowerCase();
   const initials = getSchoolInitials(school.name);
   const hasLoginMethod = Boolean(ssoLabel) || school.allow_access_code_login;
+  const isSuspended = school.billing_status === "SUSPENDED";
 
   return (
     <Card className="w-full max-w-md gap-0 overflow-hidden border-border py-0 shadow-sm">
@@ -190,64 +191,84 @@ export function LoginCard({
       </CardHeader>
 
       <CardContent className="space-y-5 px-8 pb-7">
-        {ssoLabel ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="h-11 w-full gap-3 border-input bg-card font-medium text-foreground shadow-2xs hover:bg-secondary"
-            onClick={onSsoClick}
+        {isSuspended ? (
+          <div
+            role="alert"
+            className="space-y-1.5 rounded-lg border border-border bg-secondary/50 p-4 text-center"
           >
-            {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
-            <span>{ssoLabel}</span>
-          </Button>
-        ) : null}
-
-        {ssoLabel && school.allow_access_code_login ? (
-          <div className="relative flex items-center gap-3">
-            <Separator className="flex-1" />
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              or use access code
-            </span>
-            <Separator className="flex-1" />
+            <p className="text-sm font-semibold text-foreground">
+              Account Temporarily Suspended
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Portal access for {school.name} is temporarily paused. Please
+              contact your school administrator or platform billing support.
+            </p>
           </div>
-        ) : null}
+        ) : (
+          <>
+            {ssoLabel ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="h-11 w-full gap-3 border-input bg-card font-medium text-foreground shadow-2xs hover:bg-secondary"
+                onClick={onSsoClick}
+              >
+                {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                <span>{ssoLabel}</span>
+              </Button>
+            ) : null}
 
-        {school.allow_access_code_login ? (
-          <form onSubmit={onAccessCodeSubmit} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="access-code" className="text-sm text-foreground">
-                School access code
-              </Label>
-              <Input
-                id="access-code"
-                name="accessCode"
-                type="text"
-                autoComplete="one-time-code"
-                placeholder="Enter your access code"
-                value={accessCode}
-                onChange={(event) => onAccessCodeChange(event.target.value)}
-                className="h-11"
-              />
-            </div>
-            <Button
-              type="submit"
-              size="lg"
-              className="h-11 w-full"
-              disabled={isSubmitting || accessCode.trim().length === 0}
-            >
-              <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
-              {isSubmitting ? "Signing in..." : "Sign in with access code"}
-            </Button>
-          </form>
-        ) : null}
+            {ssoLabel && school.allow_access_code_login ? (
+              <div className="relative flex items-center gap-3">
+                <Separator className="flex-1" />
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  or use access code
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            ) : null}
 
-        {!hasLoginMethod ? (
-          <p className="rounded-md bg-secondary p-3 text-center text-sm text-muted-foreground">
-            Sign-in is not currently enabled for this school. Please contact
-            your administrator.
-          </p>
-        ) : null}
+            {school.allow_access_code_login ? (
+              <form onSubmit={onAccessCodeSubmit} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="access-code"
+                    className="text-sm text-foreground"
+                  >
+                    School access code
+                  </Label>
+                  <Input
+                    id="access-code"
+                    name="accessCode"
+                    type="text"
+                    autoComplete="one-time-code"
+                    placeholder="Enter your access code"
+                    value={accessCode}
+                    onChange={(event) => onAccessCodeChange(event.target.value)}
+                    className="h-11"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="h-11 w-full"
+                  disabled={isSubmitting || accessCode.trim().length === 0}
+                >
+                  <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {isSubmitting ? "Signing in..." : "Sign in with access code"}
+                </Button>
+              </form>
+            ) : null}
+
+            {!hasLoginMethod ? (
+              <p className="rounded-md bg-secondary p-3 text-center text-sm text-muted-foreground">
+                Sign-in is not currently enabled for this school. Please contact
+                your administrator.
+              </p>
+            ) : null}
+          </>
+        )}
 
         {errorMessage ? (
           <p

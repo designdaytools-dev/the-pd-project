@@ -7,6 +7,7 @@ import {
   Home,
   KeyRound,
   MessageSquare,
+  Receipt,
   Search,
   Settings,
   Shield,
@@ -65,6 +66,8 @@ function SubNavIcon({ icon }: { icon: SidebarSubIcon }) {
       return <Shield className={cls} aria-hidden="true" />;
     case "settings":
       return <Settings className={cls} aria-hidden="true" />;
+    case "receipt":
+      return <Receipt className={cls} aria-hidden="true" />;
   }
 }
 
