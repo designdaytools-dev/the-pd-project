@@ -11,10 +11,13 @@ from apps.accounts import services as auth_services
 from apps.rbac.models import Role
 from apps.rbac.services import seed_default_roles, upsert_school_member
 from apps.schools.billing_services import (
+    generate_renewal_invoice_for_school,
     mark_invoice_paid_and_activate,
+    run_daily_billing_automation,
     save_school_invoice,
     set_school_billing_status,
 )
+from apps.schools.invoice_pdf import FONTS_DIR, TEMPLATE_PATH, _build_invoice_payload
 from apps.schools.models import (
     BillingAuditLog,
     PlatformBillingProfile,
@@ -403,3 +406,101 @@ def test_unfold_admin_billing_singleton_and_invoice_pdf_download(client: Client)
     assert pdf_res.status_code == 200
     assert pdf_res["Content-Type"] == "application/pdf"
     assert pdf_res.content.startswith(b"%PDF-")
+
+    # Add Invoice form uses human-friendly dollar fields instead of raw JSON
+    add_res = client.get("/admin/schools/schoolinvoice/add/")
+    assert add_res.status_code == 200
+    assert b"amount_dollars" in add_res.content
+    assert b"item_1_description" in add_res.content
+
+
+@pytest.mark.django_db
+def test_billing_automation_manual_vs_automated_toggle_and_escalation() -> None:
+    import typst
+
+    cache.clear()
+    profile = PlatformBillingProfile.load()
+    profile.billing_automation_enabled = False
+    profile.renewal_invoice_lead_days = 30
+    profile.read_only_grace_days = 15
+    profile.suspend_grace_days = 30
+    profile.save()
+
+    auto_school, _, _ = _setup_school_with_users("auto1", "auto1.localhost")
+    auto_school.annual_price_cents = 450000
+    auto_school.subscription_ends_at = date(2026, 7, 31)
+    auto_school.save(update_fields=["annual_price_cents", "subscription_ends_at"])
+
+    manual_school, _, _ = _setup_school_with_users("man1", "man1.localhost")
+    manual_school.annual_price_cents = 450000
+    manual_school.subscription_ends_at = date(2026, 7, 31)
+    manual_school.billing_automation_mode = School.BillingAutomationMode.MANUAL
+    manual_school.save(
+        update_fields=["annual_price_cents", "subscription_ends_at", "billing_automation_mode"]
+    )
+
+    # 1. Platform toggle OFF (Manual) -> zero automated actions
+    off_summary = run_daily_billing_automation(as_of_date=date(2026, 7, 15))
+    assert off_summary["invoices_generated"] == 0
+    assert SchoolInvoice.objects.filter(school=auto_school).count() == 0
+
+    # 2. Platform toggle ON (Automated) -> auto_school gets renewal invoice; manual_school skipped
+    profile.billing_automation_enabled = True
+    profile.save(update_fields=["billing_automation_enabled"])
+
+    on_summary = run_daily_billing_automation(as_of_date=date(2026, 7, 15))
+    assert on_summary["invoices_generated"] == 1
+    assert SchoolInvoice.objects.filter(school=auto_school).count() == 1
+    assert SchoolInvoice.objects.filter(school=manual_school).count() == 0
+
+    # Idempotent: running again on the same day does not duplicate the renewal invoice
+    repeat_summary = run_daily_billing_automation(as_of_date=date(2026, 7, 15))
+    assert repeat_summary["invoices_generated"] == 0
+
+    # 3. Past due date -> invoice flips to OVERDUE, school flips to PAST_DUE
+    inv = SchoolInvoice.objects.get(school=auto_school)
+    assert inv.due_date == date(2026, 8, 14)
+    overdue_summary = run_daily_billing_automation(as_of_date=date(2026, 8, 15))
+    assert overdue_summary["invoices_marked_overdue"] == 1
+    assert overdue_summary["schools_marked_past_due"] == 1
+    auto_school.refresh_from_db()
+    assert auto_school.billing_status == School.BillingStatus.PAST_DUE
+
+    # 4. 15 days overdue -> escalates to READ_ONLY; 30 days -> SUSPENDED
+    ro_summary = run_daily_billing_automation(as_of_date=date(2026, 8, 29))
+    assert ro_summary["schools_marked_read_only"] == 1
+    auto_school.refresh_from_db()
+    assert auto_school.billing_status == School.BillingStatus.READ_ONLY
+
+    # 5. Marking paid activates school AND extends subscription_ends_at to invoice.period_end
+    mark_invoice_paid_and_activate(invoice=inv)
+    auto_school.refresh_from_db()
+    assert auto_school.billing_status == School.BillingStatus.ACTIVE
+    assert auto_school.subscription_ends_at == inv.period_end
+
+    # 6. Verify redesigned Typst invoice renders cleanly on a single page
+    sample_inv = generate_renewal_invoice_for_school(
+        school=manual_school,
+        as_of_date=date(2026, 7, 15),
+    )
+    assert BillingAuditLog.objects.filter(
+        school=manual_school,
+        action="invoice_created",
+        invoice=sample_inv,
+    ).exists()
+    payload = _build_invoice_payload(
+        invoice=sample_inv,
+        school=manual_school,
+        profile=profile,
+        logo_filename="",
+    )
+    rendered = typst.compile(
+        str(TEMPLATE_PATH),
+        root=str(TEMPLATE_PATH.parent),
+        font_paths=[str(FONTS_DIR)],
+        format="png",
+        ppi=96,
+        sys_inputs={"payload": json.dumps(payload)},
+    )
+    pages = rendered if isinstance(rendered, list) else [rendered]
+    assert len(pages) == 1

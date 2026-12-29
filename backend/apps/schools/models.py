@@ -57,6 +57,11 @@ class School(models.Model):
         READ_ONLY = "READ_ONLY", "Read-Only"
         SUSPENDED = "SUSPENDED", "Suspended"
 
+    class BillingAutomationMode(models.TextChoices):
+        INHERIT = "INHERIT", "Inherit Platform Setting"
+        AUTOMATED = "AUTOMATED", "Automated"
+        MANUAL = "MANUAL", "Manual Only"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=100, unique=True)
@@ -87,7 +92,13 @@ class School(models.Model):
         default=BillingStatus.ACTIVE,
         db_index=True,
     )
+    billing_automation_mode = models.CharField(
+        max_length=16,
+        choices=BillingAutomationMode.choices,
+        default=BillingAutomationMode.INHERIT,
+    )
     plan_name = models.CharField(max_length=120, default="Annual School License")
+    annual_price_cents = models.BigIntegerField(default=0)
     subscription_ends_at = models.DateField(null=True, blank=True)
     billing_contact_email = models.EmailField(blank=True, default="")
     billing_note = models.TextField(blank=True, default="")
@@ -199,6 +210,11 @@ class PlatformBillingProfile(models.Model):
     mailing_address = models.TextField(blank=True, default="")
     payment_instructions = models.TextField(blank=True, default="")
     invoice_footer_note = models.TextField(blank=True, default="")
+    billing_automation_enabled = models.BooleanField(default=False)
+    default_payment_terms_days = models.PositiveSmallIntegerField(default=30)
+    renewal_invoice_lead_days = models.PositiveSmallIntegerField(default=30)
+    read_only_grace_days = models.PositiveSmallIntegerField(default=0)
+    suspend_grace_days = models.PositiveSmallIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

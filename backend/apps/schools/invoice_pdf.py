@@ -9,6 +9,7 @@ import typst
 from apps.schools.models import PlatformBillingProfile, School, SchoolInvoice
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "schools" / "invoice.typ"
+FONTS_DIR = TEMPLATE_PATH.parent / "fonts"
 
 
 def format_cents(amount_cents: int, currency: str = "USD") -> str:
@@ -94,11 +95,18 @@ def _build_invoice_payload(
         or f"Thank you for partnering with {profile.company_name}."
     )
 
+    company_name = (profile.company_name or "PD Project Inc.").strip()
+    address_lines = [line.strip() for line in profile.mailing_address.splitlines() if line.strip()]
+    if address_lines and address_lines[0].lower() == company_name.lower():
+        address_lines = address_lines[1:]
+    address_inline = " · ".join(address_lines)
+
     return {
         "issuer": {
-            "company_name": profile.company_name or "PD Project Inc.",
+            "company_name": company_name,
             "logo_filename": logo_filename,
             "mailing_address": profile.mailing_address.strip(),
+            "address_inline": address_inline,
             "contact_line": " · ".join(dedup_contacts),
             "remittance_instructions": remittance,
             "footer_note": footer_note,
@@ -150,6 +158,8 @@ def render_invoice_pdf(
             except Exception:
                 has_logo = False
 
+    font_paths = [str(FONTS_DIR)] if FONTS_DIR.exists() else []
+
     if not has_logo:
         payload = _build_invoice_payload(
             invoice=invoice,
@@ -160,6 +170,7 @@ def render_invoice_pdf(
         pdf_bytes = typst.compile(
             str(TEMPLATE_PATH),
             root=str(TEMPLATE_PATH.parent),
+            font_paths=font_paths,
             sys_inputs={"payload": json.dumps(payload)},
         )
         return bytes(pdf_bytes)
@@ -182,6 +193,7 @@ def render_invoice_pdf(
         pdf_bytes = typst.compile(
             str(typ_copy),
             root=str(tmp_path),
+            font_paths=font_paths,
             sys_inputs={"payload": json.dumps(payload)},
         )
         return bytes(pdf_bytes)

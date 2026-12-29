@@ -1,16 +1,19 @@
+from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import available_timezones
 
 from django import forms
 from django.contrib import admin
-from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import AutocompleteSelectFilter
 from unfold.widgets import (
+    UnfoldAdminIntegerFieldWidget,
     UnfoldAdminSelect2Widget,
     UnfoldAdminTextInputWidget,
     UnfoldBooleanSwitchWidget,
@@ -18,8 +21,9 @@ from unfold.widgets import (
 
 from apps.rbac.services import seed_default_roles
 from apps.schools.billing_services import (
+    generate_renewal_invoice_for_school,
+    is_school_automation_enabled,
     mark_invoice_paid_and_activate,
-    normalize_invoice_line_items,
     save_school_invoice,
     set_school_billing_status,
 )
@@ -36,7 +40,6 @@ from apps.schools.models import (
     SchoolInvoice,
 )
 from apps.schools.services import invalidate_domain_cache, invalidate_school_domains_cache
-from common.errors import RuleViolation
 
 FEATURE_FLAG_LABELS: dict[str, str] = {
     "insights": "Insights (Survey analytics, pivots, trends)",
@@ -76,6 +79,15 @@ class SchoolAdminForm(forms.ModelForm):
             "(e.g. school.edu, staff.school.edu). Blocks personal @gmail.com logins."
         ),
         widget=UnfoldAdminTextInputWidget(attrs={"placeholder": "school.edu, staff.school.edu"}),
+    )
+    annual_price_dollars = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Annual Contract Price (USD $)",
+        help_text="Used by 1-click renewal invoice generation & automated billing (e.g. 4500.00).",
+        widget=UnfoldAdminTextInputWidget(attrs={"placeholder": "4500.00"}),
     )
     flag_insights = forms.BooleanField(
         required=False,
@@ -170,7 +182,7 @@ class SchoolAdminForm(forms.ModelForm):
 
     class Meta:
         model = School
-        exclude = ("feature_flags", "allowed_email_domains")
+        exclude = ("feature_flags", "allowed_email_domains", "annual_price_cents")
         help_texts = {
             "slug": "Short URL-safe ID (auto-filled from school name, e.g. oakridge-academy).",
             "logo": "Upload the school's PNG/JPG logo shown on its login screen and header.",
@@ -190,6 +202,10 @@ class SchoolAdminForm(forms.ModelForm):
             else []
         )
         self.fields["allowed_email_domains_text"].initial = ", ".join(existing_domains)
+        if self.instance and self.instance.pk and self.instance.annual_price_cents:
+            self.fields["annual_price_dollars"].initial = (
+                Decimal(self.instance.annual_price_cents) / Decimal(100)
+            ).quantize(Decimal("0.01"))
 
         current_flags = (
             self.instance.feature_flags
@@ -208,6 +224,12 @@ class SchoolAdminForm(forms.ModelForm):
             if cleaned and cleaned not in parsed_domains:
                 parsed_domains.append(cleaned)
         school.allowed_email_domains = parsed_domains
+        price_dollars = self.cleaned_data.get("annual_price_dollars")
+        school.annual_price_cents = (
+            int((price_dollars * Decimal(100)).quantize(Decimal("1")))
+            if price_dollars is not None
+            else 0
+        )
 
         merged_flags = dict(school.feature_flags) if isinstance(school.feature_flags, dict) else {}
         for key in DEFAULT_FEATURE_FLAGS:
@@ -234,15 +256,16 @@ class SchoolAdmin(ModelAdmin):
         "name",
         "slug",
         "billing_status_badge",
+        "automation_badge",
+        "annual_price_display",
         "subscription_ends_at",
-        "engine_version",
         "onboarding_status",
-        "sso_provider",
         "is_active",
         "roster_actions",
     )
     list_filter = (
         "billing_status",
+        "billing_automation_mode",
         "is_active",
         "engine_version",
         "onboarding_status",
@@ -252,6 +275,7 @@ class SchoolAdmin(ModelAdmin):
     prepopulated_fields = {"slug": ("name",)}
     inlines = (SchoolDomainInline,)
     actions = (
+        "generate_renewal_invoices",
         "mark_billing_active",
         "mark_billing_past_due",
         "set_billing_read_only",
@@ -269,7 +293,9 @@ class SchoolAdmin(ModelAdmin):
             {
                 "fields": (
                     "billing_status",
+                    "billing_automation_mode",
                     "plan_name",
+                    "annual_price_dollars",
                     "subscription_ends_at",
                     "billing_contact_email",
                     "billing_note",
@@ -359,6 +385,37 @@ class SchoolAdmin(ModelAdmin):
             )
             count += 1
         self.message_user(request, f"Updated billing status to {label} for {count} school(s).")
+
+    @admin.display(description="Billing Mode")
+    def automation_badge(self, obj: School) -> str:
+        is_auto = is_school_automation_enabled(obj)
+        label = "Automated" if is_auto else "Manual"
+        classes = (
+            "bg-primary-100 text-primary-800 dark:bg-primary-500/20 dark:text-primary-300"
+            if is_auto
+            else "bg-base-200 text-base-700 dark:bg-base-700 dark:text-base-300"
+        )
+        return format_html(
+            '<span class="inline-flex items-center rounded-full px-2 py-0.5 '
+            'text-xs font-medium {}">{}</span>',
+            classes,
+            label,
+        )
+
+    @admin.display(description="Annual Price", ordering="annual_price_cents")
+    def annual_price_display(self, obj: School) -> str:
+        return format_cents(obj.annual_price_cents) if obj.annual_price_cents else "—"
+
+    @admin.action(description="Generate Renewal Invoice (1-click)")
+    def generate_renewal_invoices(self, request: HttpRequest, queryset) -> None:
+        created = []
+        for school in queryset:
+            inv = generate_renewal_invoice_for_school(school=school, actor=request.user)
+            created.append(f"{inv.invoice_number} ({school.name})")
+        self.message_user(
+            request,
+            f"Generated {len(created)} invoice(s): {', '.join(created)}.",
+        )
 
     @admin.action(description="Mark Active")
     def mark_billing_active(self, request: HttpRequest, queryset) -> None:
@@ -467,10 +524,51 @@ class AcademicTermAdmin(ModelAdmin):
     search_fields = ("name", "school__name")
 
 
+class PlatformBillingProfileAdminForm(forms.ModelForm):
+    billing_automation_enabled = forms.BooleanField(
+        required=False,
+        label="Automated Billing Mode (ON = Automated, OFF = Manual)",
+        help_text=(
+            "Toggle OFF for manual-only billing. Toggle ON to let daily Celery Beat "
+            "auto-issue renewal invoices, mark overdue invoices, and update school status."
+        ),
+        widget=UnfoldBooleanSwitchWidget(),
+    )
+
+    class Meta:
+        model = PlatformBillingProfile
+        fields = "__all__"
+        help_texts = {
+            "default_payment_terms_days": "Default Net payment terms in days (e.g. 30 = Net 30).",
+            "renewal_invoice_lead_days": (
+                "Days before subscription_ends_at to auto-generate renewal invoices when Automated."
+            ),
+            "read_only_grace_days": (
+                "Days past due before auto-switching to Read-Only (0 = keep Read-Only manual)."
+            ),
+            "suspend_grace_days": (
+                "Days past due before auto-suspending a school (0 = keep Suspend manual)."
+            ),
+        }
+
+
 @admin.register(PlatformBillingProfile)
 class PlatformBillingProfileAdmin(ModelAdmin):
+    form = PlatformBillingProfileAdminForm
     readonly_fields = ("updated_at",)
     fieldsets = (
+        (
+            "Billing Mode (Manual vs. Automated)",
+            {
+                "fields": (
+                    "billing_automation_enabled",
+                    "default_payment_terms_days",
+                    "renewal_invoice_lead_days",
+                    "read_only_grace_days",
+                    "suspend_grace_days",
+                )
+            },
+        ),
         (
             "Issuer Identity & Contacts",
             {
@@ -514,29 +612,176 @@ class PlatformBillingProfileAdmin(ModelAdmin):
         return redirect(change_url)
 
 
+def _dollar_input(placeholder: str) -> UnfoldAdminTextInputWidget:
+    return UnfoldAdminTextInputWidget(attrs={"placeholder": placeholder})
+
+
 class SchoolInvoiceAdminForm(forms.ModelForm):
+    amount_dollars = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Flat Amount (USD $)",
+        help_text=(
+            "Enter dollars directly (e.g. 4500.00). Automatically overridden if you "
+            "fill any itemized row below."
+        ),
+        widget=_dollar_input("4500.00"),
+    )
+    item_1_description = forms.CharField(
+        required=False,
+        label="Line 1 — Description",
+        widget=_dollar_input("Annual School Platform License"),
+    )
+    item_1_qty = forms.IntegerField(
+        required=False,
+        min_value=1,
+        initial=1,
+        label="Qty",
+        widget=UnfoldAdminIntegerFieldWidget(),
+    )
+    item_1_price = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Unit Price ($)",
+        widget=_dollar_input("4500.00"),
+    )
+    item_2_description = forms.CharField(
+        required=False,
+        label="Line 2 — Description",
+        widget=_dollar_input("Optional add-on (e.g. Onboarding Package)"),
+    )
+    item_2_qty = forms.IntegerField(
+        required=False,
+        min_value=1,
+        initial=1,
+        label="Qty",
+        widget=UnfoldAdminIntegerFieldWidget(),
+    )
+    item_2_price = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Unit Price ($)",
+        widget=_dollar_input("750.00"),
+    )
+    item_3_description = forms.CharField(
+        required=False,
+        label="Line 3 — Description",
+        widget=_dollar_input("Optional line item"),
+    )
+    item_3_qty = forms.IntegerField(
+        required=False,
+        min_value=1,
+        initial=1,
+        label="Qty",
+        widget=UnfoldAdminIntegerFieldWidget(),
+    )
+    item_3_price = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Unit Price ($)",
+        widget=_dollar_input("0.00"),
+    )
+    item_4_description = forms.CharField(
+        required=False,
+        label="Line 4 — Description",
+        widget=_dollar_input("Optional line item"),
+    )
+    item_4_qty = forms.IntegerField(
+        required=False,
+        min_value=1,
+        initial=1,
+        label="Qty",
+        widget=UnfoldAdminIntegerFieldWidget(),
+    )
+    item_4_price = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0.00"),
+        max_digits=10,
+        decimal_places=2,
+        label="Unit Price ($)",
+        widget=_dollar_input("0.00"),
+    )
+
     class Meta:
         model = SchoolInvoice
-        fields = "__all__"
+        exclude = ("line_items", "amount_cents")
         help_texts = {
-            "invoice_number": "Leave blank to auto-assign PD-YYYY-NNNN on save.",
-            "line_items": (
-                'JSON list of [{"description": "...", "quantity": 1, '
-                '"unit_price_cents": 450000}]. Automatically computes amount_cents when set.'
-            ),
-            "amount_cents": (
-                "Amount in cents (e.g. 450000 = $4,500.00). "
-                "Auto-computed from line_items if present."
-            ),
+            "invoice_number": "Leave blank — auto-assigned as PD-YYYY-NNNN on save.",
         }
 
-    def clean_line_items(self):
-        raw = self.cleaned_data.get("line_items")
-        try:
-            normalized, _ = normalize_invoice_line_items(raw)
-        except RuleViolation as exc:
-            raise ValidationError(exc.message) from exc
-        return normalized
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["amount_dollars"].initial = (
+                Decimal(self.instance.amount_cents) / Decimal(100)
+            ).quantize(Decimal("0.01"))
+            existing_items = (
+                self.instance.line_items if isinstance(self.instance.line_items, list) else []
+            )
+            for idx, item in enumerate(existing_items[:4], start=1):
+                if not isinstance(item, dict):
+                    continue
+                self.fields[f"item_{idx}_description"].initial = item.get("description", "")
+                self.fields[f"item_{idx}_qty"].initial = int(item.get("quantity", 1))
+                unit_cents = int(item.get("unit_price_cents", 0))
+                self.fields[f"item_{idx}_price"].initial = (
+                    Decimal(unit_cents) / Decimal(100)
+                ).quantize(Decimal("0.01"))
+        else:
+            today = timezone.localdate()
+            profile = PlatformBillingProfile.load()
+            terms_days = int(profile.default_payment_terms_days or 30)
+            try:
+                next_year = today.replace(year=today.year + 1) - timedelta(days=1)
+            except ValueError:
+                next_year = today.replace(year=today.year + 1, day=28) - timedelta(days=1)
+            self.fields["title"].initial = f"{today.year}–{today.year + 1} Annual School License"
+            self.fields["status"].initial = SchoolInvoice.Status.SENT
+            self.fields["issued_date"].initial = today
+            self.fields["due_date"].initial = today + timedelta(days=terms_days)
+            self.fields["period_start"].initial = today
+            self.fields["period_end"].initial = next_year
+
+    def save(self, commit: bool = True) -> SchoolInvoice:
+        invoice: SchoolInvoice = super().save(commit=False)
+        items: list[dict] = []
+        for idx in range(1, 5):
+            desc = (self.cleaned_data.get(f"item_{idx}_description") or "").strip()
+            if not desc:
+                continue
+            qty = int(self.cleaned_data.get(f"item_{idx}_qty") or 1)
+            price = self.cleaned_data.get(f"item_{idx}_price") or Decimal("0.00")
+            unit_cents = int((price * Decimal(100)).quantize(Decimal("1")))
+            items.append(
+                {
+                    "description": desc,
+                    "quantity": qty,
+                    "unit_price_cents": unit_cents,
+                }
+            )
+        invoice.line_items = items
+        if items:
+            invoice.amount_cents = sum(i["quantity"] * i["unit_price_cents"] for i in items)
+        else:
+            flat_dollars = self.cleaned_data.get("amount_dollars")
+            if flat_dollars is not None:
+                invoice.amount_cents = int((flat_dollars * Decimal(100)).quantize(Decimal("1")))
+            elif invoice.school_id and invoice.school.annual_price_cents and not invoice.pk:
+                invoice.amount_cents = invoice.school.annual_price_cents
+            else:
+                invoice.amount_cents = 0
+        if commit:
+            save_school_invoice(invoice=invoice)
+            self.save_m2m()
+        return invoice
 
 
 @admin.register(SchoolInvoice)
@@ -575,55 +820,57 @@ class SchoolInvoiceAdmin(ModelAdmin):
 
     fieldsets = (
         (
-            "Invoice Header",
+            "Quick Invoice Setup (Pick School & Amount)",
             {
                 "fields": (
                     "school",
-                    "invoice_number",
+                    "amount_dollars",
                     "po_number",
-                    "title",
                     "status",
+                    "title",
                 )
             },
         ),
         (
-            "Service Period & Dates",
+            "Itemized Line Items (Optional — Auto-Totals in USD $)",
             {
                 "fields": (
-                    "issued_date",
-                    "due_date",
-                    "period_start",
-                    "period_end",
+                    ("item_1_description", "item_1_qty", "item_1_price"),
+                    ("item_2_description", "item_2_qty", "item_2_price"),
+                    ("item_3_description", "item_3_qty", "item_3_price"),
+                    ("item_4_description", "item_4_qty", "item_4_price"),
                 )
             },
         ),
         (
-            "Line Items & Totals",
+            "Dates & Notes (Auto-Filled)",
             {
                 "fields": (
-                    "line_items",
-                    "amount_cents",
+                    ("issued_date", "due_date"),
+                    ("period_start", "period_end"),
+                    "notes",
+                )
+            },
+        ),
+        (
+            "Payment & Invoice Metadata",
+            {
+                "classes": ("collapse",),
+                "fields": (
+                    "invoice_number",
                     "currency",
-                )
-            },
-        ),
-        (
-            "Payment & Notes",
-            {
-                "fields": (
                     "payment_method",
                     "payment_reference",
                     "paid_at",
-                    "notes",
                     "created_at",
                     "updated_at",
-                )
+                ),
             },
         ),
     )
 
     def save_model(self, request: HttpRequest, obj: SchoolInvoice, form, change: bool) -> None:
-        save_school_invoice(invoice=obj)
+        save_school_invoice(invoice=obj, actor=request.user)
 
     @admin.display(description="Invoice #", ordering="invoice_number")
     def invoice_number_display(self, obj: SchoolInvoice) -> str:
