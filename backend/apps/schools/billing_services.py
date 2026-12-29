@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from typing import Any
 
 from django.db import transaction
@@ -11,6 +12,26 @@ from apps.schools.models import (
 )
 from apps.schools.services import invalidate_school_domains_cache
 from common.errors import RuleViolation
+
+
+def _add_one_year(value: date) -> date:
+    try:
+        return value.replace(year=value.year + 1)
+    except ValueError:
+        # Handle Feb 29 -> Feb 28 on non-leap years.
+        return value.replace(year=value.year + 1, day=28)
+
+
+def is_school_automation_enabled(
+    school: School,
+    profile: PlatformBillingProfile | None = None,
+) -> bool:
+    if school.billing_automation_mode == School.BillingAutomationMode.AUTOMATED:
+        return True
+    if school.billing_automation_mode == School.BillingAutomationMode.MANUAL:
+        return False
+    active_profile = profile or PlatformBillingProfile.load()
+    return bool(active_profile.billing_automation_enabled)
 
 
 def normalize_invoice_line_items(raw_items: Any) -> tuple[list[dict[str, Any]], int]:
@@ -85,7 +106,8 @@ def generate_next_invoice_number(year: int | None = None) -> str:
 
 
 @transaction.atomic
-def save_school_invoice(*, invoice: SchoolInvoice) -> SchoolInvoice:
+def save_school_invoice(*, invoice: SchoolInvoice, actor: Any = None) -> SchoolInvoice:
+    is_new = invoice._state.adding
     normalized_items, computed_cents = normalize_invoice_line_items(invoice.line_items)
     invoice.line_items = normalized_items
     if normalized_items:
@@ -103,6 +125,18 @@ def save_school_invoice(*, invoice: SchoolInvoice) -> SchoolInvoice:
         invoice.paid_at = timezone.now()
 
     invoice.save()
+
+    if is_new:
+        actor_user = actor if getattr(actor, "is_authenticated", False) else None
+        BillingAuditLog.objects.create(
+            school=invoice.school,
+            actor=actor_user,
+            action="invoice_created",
+            old_status=invoice.school.billing_status,
+            new_status=invoice.school.billing_status,
+            reason=f"Invoice {invoice.invoice_number} created ({invoice.status}).",
+            invoice=invoice,
+        )
     return invoice
 
 
@@ -168,6 +202,13 @@ def mark_invoice_paid_and_activate(
         locked_inv.payment_reference = payment_reference.strip()
     locked_inv.save()
 
+    if locked_inv.period_end and (
+        locked_inv.school.subscription_ends_at is None
+        or locked_inv.period_end > locked_inv.school.subscription_ends_at
+    ):
+        locked_inv.school.subscription_ends_at = locked_inv.period_end
+        locked_inv.school.save(update_fields=["subscription_ends_at", "updated_at"])
+
     set_school_billing_status(
         school=locked_inv.school,
         new_status=School.BillingStatus.ACTIVE,
@@ -177,3 +218,166 @@ def mark_invoice_paid_and_activate(
         invoice=locked_inv,
     )
     return locked_inv
+
+
+@transaction.atomic
+def generate_renewal_invoice_for_school(
+    *,
+    school: School,
+    actor: Any = None,
+    as_of_date: date | None = None,
+    status: str = SchoolInvoice.Status.SENT,
+) -> SchoolInvoice:
+    profile = PlatformBillingProfile.load()
+    today = as_of_date or timezone.localdate()
+
+    if school.subscription_ends_at and school.subscription_ends_at >= today - timedelta(days=365):
+        period_start = school.subscription_ends_at + timedelta(days=1)
+    else:
+        period_start = today
+    period_end = _add_one_year(period_start) - timedelta(days=1)
+    terms_days = int(profile.default_payment_terms_days or 30)
+    due_date = today + timedelta(days=terms_days)
+
+    plan_label = (school.plan_name or "Annual School License").strip()
+    amount_cents = max(int(school.annual_price_cents or 0), 0)
+    period_text = f"{period_start.strftime('%b %d, %Y')} – {period_end.strftime('%b %d, %Y')}"
+    title = f"{period_start.year}–{period_end.year} {plan_label}"
+
+    invoice = SchoolInvoice(
+        school=school,
+        title=title,
+        period_start=period_start,
+        period_end=period_end,
+        issued_date=today,
+        due_date=due_date,
+        status=status,
+        currency="USD",
+        amount_cents=amount_cents,
+        line_items=[
+            {
+                "description": f"{plan_label} ({period_text})",
+                "quantity": 1,
+                "unit_price_cents": amount_cents,
+            }
+        ],
+        notes=f"Net {terms_days} annual renewal for {school.name}.",
+    )
+    return save_school_invoice(invoice=invoice, actor=actor)
+
+
+def run_daily_billing_automation(*, as_of_date: date | None = None) -> dict[str, int]:
+    profile = PlatformBillingProfile.load()
+    today = as_of_date or timezone.localdate()
+    summary = {
+        "invoices_generated": 0,
+        "invoices_marked_overdue": 0,
+        "schools_marked_past_due": 0,
+        "schools_marked_read_only": 0,
+        "schools_suspended": 0,
+    }
+
+    for school in School.objects.filter(is_active=True):
+        if not is_school_automation_enabled(school, profile):
+            continue
+
+        # 1. Auto-issue renewal invoice within lead window when annual_price_cents is configured.
+        if (
+            school.subscription_ends_at
+            and school.annual_price_cents > 0
+            and today
+            >= school.subscription_ends_at - timedelta(days=profile.renewal_invoice_lead_days)
+        ):
+            next_period_start = school.subscription_ends_at + timedelta(days=1)
+            already_billed = (
+                SchoolInvoice.objects.filter(
+                    school=school,
+                    period_start=next_period_start,
+                )
+                .exclude(status=SchoolInvoice.Status.VOID)
+                .exists()
+            )
+            if not already_billed:
+                generate_renewal_invoice_for_school(school=school, as_of_date=today)
+                summary["invoices_generated"] += 1
+
+        # 2. Mark SENT invoices past due_date as OVERDUE.
+        due_invoices = list(
+            SchoolInvoice.objects.filter(
+                school=school,
+                status=SchoolInvoice.Status.SENT,
+                due_date__lt=today,
+            )
+        )
+        for inv in due_invoices:
+            inv.status = SchoolInvoice.Status.OVERDUE
+            inv.save(update_fields=["status", "updated_at"])
+            BillingAuditLog.objects.create(
+                school=school,
+                actor=None,
+                action="automation_invoice_overdue",
+                old_status=school.billing_status,
+                new_status=school.billing_status,
+                reason=f"Invoice {inv.invoice_number} passed due date ({inv.due_date}).",
+                invoice=inv,
+            )
+            summary["invoices_marked_overdue"] += 1
+
+        # 3. Escalate school billing_status based on oldest open OVERDUE invoice.
+        oldest_overdue = (
+            SchoolInvoice.objects.filter(
+                school=school,
+                status=SchoolInvoice.Status.OVERDUE,
+                due_date__isnull=False,
+            )
+            .order_by("due_date")
+            .first()
+        )
+        if oldest_overdue is None or oldest_overdue.due_date is None:
+            continue
+
+        days_overdue = (today - oldest_overdue.due_date).days
+        if (
+            profile.suspend_grace_days > 0
+            and days_overdue >= profile.suspend_grace_days
+            and school.billing_status != School.BillingStatus.SUSPENDED
+        ):
+            set_school_billing_status(
+                school=school,
+                new_status=School.BillingStatus.SUSPENDED,
+                action="automation_suspended",
+                reason=(
+                    f"Invoice {oldest_overdue.invoice_number} is {days_overdue} days overdue "
+                    f"(suspend grace: {profile.suspend_grace_days}d)."
+                ),
+                invoice=oldest_overdue,
+            )
+            summary["schools_suspended"] += 1
+        elif (
+            profile.read_only_grace_days > 0
+            and days_overdue >= profile.read_only_grace_days
+            and school.billing_status
+            in {School.BillingStatus.ACTIVE, School.BillingStatus.PAST_DUE}
+        ):
+            set_school_billing_status(
+                school=school,
+                new_status=School.BillingStatus.READ_ONLY,
+                action="automation_read_only",
+                reason=(
+                    f"Invoice {oldest_overdue.invoice_number} is {days_overdue} days overdue "
+                    f"(read-only grace: {profile.read_only_grace_days}d)."
+                ),
+                invoice=oldest_overdue,
+            )
+            summary["schools_marked_read_only"] += 1
+        elif school.billing_status == School.BillingStatus.ACTIVE:
+            set_school_billing_status(
+                school=school,
+                new_status=School.BillingStatus.PAST_DUE,
+                action="automation_past_due",
+                reason=f"Invoice {oldest_overdue.invoice_number} is past due.",
+                invoice=oldest_overdue,
+            )
+            summary["schools_marked_past_due"] += 1
+
+    return summary
