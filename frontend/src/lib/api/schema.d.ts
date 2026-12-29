@@ -295,6 +295,40 @@ export interface paths {
         patch: operations["apps_schools_api_patch_term"];
         trace?: never;
     };
+    "/api/v1/schools/admin/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Billing */
+        get: operations["apps_schools_api_get_admin_billing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schools/admin/billing/invoices/{invoice_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Admin Invoice Pdf */
+        get: operations["apps_schools_api_download_admin_invoice_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/roster/members": {
         parameters: {
             query?: never;
@@ -594,6 +628,11 @@ export interface components {
             sso_provider: string;
             /** Allow Access Code Login */
             allow_access_code_login: boolean;
+            /**
+             * Billing Status
+             * @enum {string}
+             */
+            billing_status: "ACTIVE" | "PAST_DUE" | "READ_ONLY" | "SUSPENDED";
         };
         /** AcademicTermOut */
         AcademicTermOut: {
@@ -692,6 +731,100 @@ export interface components {
             end_date?: string | null;
             /** Is Current */
             is_current?: boolean | null;
+        };
+        /** InvoiceLineItemOut */
+        InvoiceLineItemOut: {
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price Cents */
+            unit_price_cents: number;
+        };
+        /** PlatformRemittanceOut */
+        PlatformRemittanceOut: {
+            /** Company Name */
+            company_name: string;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Billing Email */
+            billing_email: string;
+            /** Support Email */
+            support_email: string;
+            /** Mailing Address */
+            mailing_address: string;
+            /** Payment Instructions */
+            payment_instructions: string;
+            /** Invoice Footer Note */
+            invoice_footer_note: string;
+        };
+        /** SchoolBillingOverviewOut */
+        SchoolBillingOverviewOut: {
+            /**
+             * School Id
+             * Format: uuid
+             */
+            school_id: string;
+            /**
+             * Billing Status
+             * @enum {string}
+             */
+            billing_status: "ACTIVE" | "PAST_DUE" | "READ_ONLY" | "SUSPENDED";
+            /** Plan Name */
+            plan_name: string;
+            /** Subscription Ends At */
+            subscription_ends_at?: string | null;
+            /** Billing Contact Email */
+            billing_contact_email: string;
+            /** Balance Due Cents */
+            balance_due_cents: number;
+            /** Currency */
+            currency: string;
+            remittance: components["schemas"]["PlatformRemittanceOut"];
+            /** Invoices */
+            invoices: components["schemas"]["SchoolInvoiceOut"][];
+        };
+        /** SchoolInvoiceOut */
+        SchoolInvoiceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Po Number */
+            po_number: string;
+            /** Title */
+            title: string;
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Line Items */
+            line_items: components["schemas"]["InvoiceLineItemOut"][];
+            /** Amount Cents */
+            amount_cents: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Issued Date
+             * Format: date
+             */
+            issued_date: string;
+            /** Due Date */
+            due_date?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SENT" | "PAID" | "OVERDUE" | "VOID";
+            /** Payment Method */
+            payment_method: string;
+            /** Payment Reference */
+            payment_reference: string;
+            /** Paid At */
+            paid_at?: string | null;
         };
         /** RosterMembersOut */
         RosterMembersOut: {
@@ -1463,6 +1596,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcademicTermOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_get_admin_billing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolBillingOverviewOut"];
+                };
+            };
+        };
+    };
+    apps_schools_api_download_admin_invoice_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };

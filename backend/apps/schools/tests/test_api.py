@@ -34,10 +34,14 @@ def test_current_school_returns_public_branding_only(client: Client) -> None:
         "engine_version": "v1",
         "sso_provider": "google",
         "allow_access_code_login": True,
+        "billing_status": "ACTIVE",
     }
     assert "extra_config" not in payload
     assert "allowed_email_domains" not in payload
     assert "feature_flags" not in payload
+    assert "plan_name" not in payload
+    assert "billing_contact_email" not in payload
+    assert "billing_note" not in payload
 
 
 @pytest.mark.django_db
