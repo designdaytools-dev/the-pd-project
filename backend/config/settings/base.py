@@ -38,6 +38,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "common.tenancy.SchoolTenantMiddleware",
+    "common.tenancy.SchoolBillingLockMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -151,6 +152,27 @@ UNFOLD = {
                         "title": "Staff Roster",
                         "icon": "table_view",
                         "link": "/admin/rbac/schoolmember/roster-table/",
+                    },
+                ],
+            },
+            {
+                "title": "Billing & Subscriptions",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Platform Billing Profile",
+                        "icon": "account_balance",
+                        "link": "/admin/schools/platformbillingprofile/",
+                    },
+                    {
+                        "title": "School Invoices",
+                        "icon": "receipt_long",
+                        "link": "/admin/schools/schoolinvoice/",
+                    },
+                    {
+                        "title": "Billing Audit Log",
+                        "icon": "history",
+                        "link": "/admin/schools/billingauditlog/",
                     },
                 ],
             },

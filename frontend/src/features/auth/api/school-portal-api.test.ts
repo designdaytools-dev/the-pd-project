@@ -19,6 +19,7 @@ describe("fetchCurrentSchool", () => {
       engine_version: "v1",
       sso_provider: "google",
       allow_access_code_login: true,
+      billing_status: "ACTIVE" as const,
     };
 
     const fetchSpy = vi

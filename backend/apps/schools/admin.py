@@ -1,8 +1,12 @@
+from uuid import UUID
 from zoneinfo import available_timezones
 
 from django import forms
 from django.contrib import admin
-from django.urls import reverse
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import path, reverse
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import AutocompleteSelectFilter
@@ -13,15 +17,26 @@ from unfold.widgets import (
 )
 
 from apps.rbac.services import seed_default_roles
+from apps.schools.billing_services import (
+    mark_invoice_paid_and_activate,
+    normalize_invoice_line_items,
+    save_school_invoice,
+    set_school_billing_status,
+)
+from apps.schools.invoice_pdf import format_cents, render_invoice_pdf
 from apps.schools.models import (
     DEFAULT_FEATURE_FLAGS,
     AcademicTerm,
+    BillingAuditLog,
     Department,
     Division,
+    PlatformBillingProfile,
     School,
     SchoolDomain,
+    SchoolInvoice,
 )
 from apps.schools.services import invalidate_domain_cache, invalidate_school_domains_cache
+from common.errors import RuleViolation
 
 FEATURE_FLAG_LABELS: dict[str, str] = {
     "insights": "Insights (Survey analytics, pivots, trends)",
@@ -218,23 +233,48 @@ class SchoolAdmin(ModelAdmin):
     list_display = (
         "name",
         "slug",
+        "billing_status_badge",
+        "subscription_ends_at",
         "engine_version",
         "onboarding_status",
         "sso_provider",
         "is_active",
         "roster_actions",
-        "created_at",
     )
-    list_filter = ("is_active", "engine_version", "onboarding_status", "sso_provider")
-    search_fields = ("name", "slug", "domains__domain")
+    list_filter = (
+        "billing_status",
+        "is_active",
+        "engine_version",
+        "onboarding_status",
+        "sso_provider",
+    )
+    search_fields = ("name", "slug", "domains__domain", "billing_contact_email")
     prepopulated_fields = {"slug": ("name",)}
     inlines = (SchoolDomainInline,)
-    actions = ("seed_default_rbac_roles",)
+    actions = (
+        "mark_billing_active",
+        "mark_billing_past_due",
+        "set_billing_read_only",
+        "suspend_school_billing",
+        "seed_default_rbac_roles",
+    )
 
     fieldsets = (
         (
             "School Identity",
             {"fields": ("name", "slug", "logo", "timezone", "is_active", "onboarding_status")},
+        ),
+        (
+            "Contract & Billing",
+            {
+                "fields": (
+                    "billing_status",
+                    "plan_name",
+                    "subscription_ends_at",
+                    "billing_contact_email",
+                    "billing_note",
+                )
+            },
         ),
         (
             "Engine & Login",
@@ -258,10 +298,89 @@ class SchoolAdmin(ModelAdmin):
     )
 
     def save_model(self, request, obj: School, form, change: bool) -> None:
+        previous_status = None
+        if change and obj.pk:
+            previous_status = (
+                School.objects.filter(pk=obj.pk).values_list("billing_status", flat=True).first()
+            )
         super().save_model(request, obj, form, change)
         if not change:
             seed_default_roles(obj)
+        if previous_status is not None and previous_status != obj.billing_status:
+            BillingAuditLog.objects.create(
+                school=obj,
+                actor=request.user if request.user.is_authenticated else None,
+                action="admin_form_status_updated",
+                old_status=previous_status,
+                new_status=obj.billing_status,
+                reason="Updated via School Admin form.",
+            )
         invalidate_school_domains_cache(obj)
+
+    @admin.display(description="Billing Status", ordering="billing_status")
+    def billing_status_badge(self, obj: School) -> str:
+        palette = {
+            School.BillingStatus.ACTIVE: (
+                "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+            ),
+            School.BillingStatus.PAST_DUE: (
+                "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+            ),
+            School.BillingStatus.READ_ONLY: (
+                "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300"
+            ),
+            School.BillingStatus.SUSPENDED: (
+                "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
+            ),
+        }
+        classes = palette.get(obj.billing_status, "bg-base-100 text-base-700")
+        return format_html(
+            '<span class="inline-flex items-center rounded-full px-2.5 py-0.5 '
+            'text-xs font-semibold {}">{}</span>',
+            classes,
+            obj.get_billing_status_display(),
+        )
+
+    def _apply_bulk_billing_status(
+        self,
+        request: HttpRequest,
+        queryset,
+        new_status: str,
+        label: str,
+    ) -> None:
+        count = 0
+        for school in queryset:
+            set_school_billing_status(
+                school=school,
+                new_status=new_status,
+                actor=request.user,
+                reason=f"Admin action: {label}",
+                action=f"admin_action_{new_status.lower()}",
+            )
+            count += 1
+        self.message_user(request, f"Updated billing status to {label} for {count} school(s).")
+
+    @admin.action(description="Mark Active")
+    def mark_billing_active(self, request: HttpRequest, queryset) -> None:
+        self._apply_bulk_billing_status(request, queryset, School.BillingStatus.ACTIVE, "Active")
+
+    @admin.action(description="Mark Past Due")
+    def mark_billing_past_due(self, request: HttpRequest, queryset) -> None:
+        self._apply_bulk_billing_status(
+            request, queryset, School.BillingStatus.PAST_DUE, "Past Due"
+        )
+
+    @admin.action(description="Set Read-Only")
+    def set_billing_read_only(self, request: HttpRequest, queryset) -> None:
+        self._apply_bulk_billing_status(
+            request, queryset, School.BillingStatus.READ_ONLY, "Read-Only"
+        )
+
+    @admin.action(description="Suspend School")
+    def suspend_school_billing(self, request: HttpRequest, queryset) -> None:
+        self._apply_bulk_billing_status(
+            request, queryset, School.BillingStatus.SUSPENDED, "Suspended"
+        )
 
     @admin.action(description="Seed default RBAC roles for selected schools")
     def seed_default_rbac_roles(self, request, queryset) -> None:
@@ -346,3 +465,297 @@ class AcademicTermAdmin(ModelAdmin):
     list_per_page = 50
     autocomplete_fields = ("school",)
     search_fields = ("name", "school__name")
+
+
+@admin.register(PlatformBillingProfile)
+class PlatformBillingProfileAdmin(ModelAdmin):
+    readonly_fields = ("updated_at",)
+    fieldsets = (
+        (
+            "Issuer Identity & Contacts",
+            {
+                "fields": (
+                    "company_name",
+                    "logo",
+                    "billing_email",
+                    "support_email",
+                    "mailing_address",
+                )
+            },
+        ),
+        (
+            "Remittance & Invoice Footer",
+            {
+                "fields": (
+                    "payment_instructions",
+                    "invoice_footer_note",
+                    "updated_at",
+                )
+            },
+        ),
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return not PlatformBillingProfile.objects.exists()
+
+    def has_delete_permission(
+        self,
+        request: HttpRequest,
+        obj: PlatformBillingProfile | None = None,
+    ) -> bool:
+        return False
+
+    def changelist_view(self, request: HttpRequest, extra_context=None):
+        profile = PlatformBillingProfile.load()
+        change_url = reverse(
+            "admin:schools_platformbillingprofile_change",
+            args=[profile.pk],
+        )
+        return redirect(change_url)
+
+
+class SchoolInvoiceAdminForm(forms.ModelForm):
+    class Meta:
+        model = SchoolInvoice
+        fields = "__all__"
+        help_texts = {
+            "invoice_number": "Leave blank to auto-assign PD-YYYY-NNNN on save.",
+            "line_items": (
+                'JSON list of [{"description": "...", "quantity": 1, '
+                '"unit_price_cents": 450000}]. Automatically computes amount_cents when set.'
+            ),
+            "amount_cents": (
+                "Amount in cents (e.g. 450000 = $4,500.00). "
+                "Auto-computed from line_items if present."
+            ),
+        }
+
+    def clean_line_items(self):
+        raw = self.cleaned_data.get("line_items")
+        try:
+            normalized, _ = normalize_invoice_line_items(raw)
+        except RuleViolation as exc:
+            raise ValidationError(exc.message) from exc
+        return normalized
+
+
+@admin.register(SchoolInvoice)
+class SchoolInvoiceAdmin(ModelAdmin):
+    form = SchoolInvoiceAdminForm
+    list_display = (
+        "invoice_number_display",
+        "school",
+        "title",
+        "formatted_amount",
+        "status_badge",
+        "issued_date",
+        "due_date",
+        "download_pdf_link",
+    )
+    list_filter_submit = True
+    list_filter = (
+        ("school", AutocompleteSelectFilter),
+        "status",
+        "payment_method",
+        "issued_date",
+        "due_date",
+    )
+    list_select_related = ("school",)
+    list_per_page = 50
+    autocomplete_fields = ("school",)
+    search_fields = (
+        "invoice_number",
+        "po_number",
+        "title",
+        "school__name",
+        "payment_reference",
+    )
+    readonly_fields = ("created_at", "updated_at")
+    actions = ("mark_paid_and_activate_school",)
+
+    fieldsets = (
+        (
+            "Invoice Header",
+            {
+                "fields": (
+                    "school",
+                    "invoice_number",
+                    "po_number",
+                    "title",
+                    "status",
+                )
+            },
+        ),
+        (
+            "Service Period & Dates",
+            {
+                "fields": (
+                    "issued_date",
+                    "due_date",
+                    "period_start",
+                    "period_end",
+                )
+            },
+        ),
+        (
+            "Line Items & Totals",
+            {
+                "fields": (
+                    "line_items",
+                    "amount_cents",
+                    "currency",
+                )
+            },
+        ),
+        (
+            "Payment & Notes",
+            {
+                "fields": (
+                    "payment_method",
+                    "payment_reference",
+                    "paid_at",
+                    "notes",
+                    "created_at",
+                    "updated_at",
+                )
+            },
+        ),
+    )
+
+    def save_model(self, request: HttpRequest, obj: SchoolInvoice, form, change: bool) -> None:
+        save_school_invoice(invoice=obj)
+
+    @admin.display(description="Invoice #", ordering="invoice_number")
+    def invoice_number_display(self, obj: SchoolInvoice) -> str:
+        return obj.invoice_number or "DRAFT"
+
+    @admin.display(description="Amount", ordering="amount_cents")
+    def formatted_amount(self, obj: SchoolInvoice) -> str:
+        return format_cents(obj.amount_cents, obj.currency)
+
+    @admin.display(description="Status", ordering="status")
+    def status_badge(self, obj: SchoolInvoice) -> str:
+        palette = {
+            SchoolInvoice.Status.PAID: (
+                "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+            ),
+            SchoolInvoice.Status.SENT: (
+                "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300"
+            ),
+            SchoolInvoice.Status.OVERDUE: (
+                "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
+            ),
+            SchoolInvoice.Status.VOID: (
+                "bg-base-200 text-base-700 dark:bg-base-700 dark:text-base-300"
+            ),
+            SchoolInvoice.Status.DRAFT: (
+                "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+            ),
+        }
+        classes = palette.get(obj.status, "bg-base-100 text-base-700")
+        return format_html(
+            '<span class="inline-flex items-center rounded-full px-2.5 py-0.5 '
+            'text-xs font-semibold {}">{}</span>',
+            classes,
+            obj.get_status_display(),
+        )
+
+    @admin.display(description="Invoice PDF")
+    def download_pdf_link(self, obj: SchoolInvoice) -> str:
+        if not obj.pk:
+            return "—"
+        pdf_url = reverse("admin:schools_schoolinvoice_download_pdf", args=[obj.pk])
+        return format_html(
+            '<a href="{}" class="text-primary-600 dark:text-primary-400 font-medium '
+            'hover:underline">Download PDF</a>',
+            pdf_url,
+        )
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<uuid:invoice_id>/pdf/",
+                self.admin_site.admin_view(self.download_invoice_pdf_view),
+                name="schools_schoolinvoice_download_pdf",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def download_invoice_pdf_view(self, request: HttpRequest, invoice_id: UUID) -> HttpResponse:
+        invoice = get_object_or_404(
+            SchoolInvoice.objects.select_related("school"),
+            pk=invoice_id,
+        )
+        pdf_bytes = render_invoice_pdf(invoice=invoice)
+        filename = f"{invoice.invoice_number or f'invoice-{invoice.pk}'}.pdf"
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+    @admin.action(description="Mark Paid & Activate School")
+    def mark_paid_and_activate_school(self, request: HttpRequest, queryset) -> None:
+        count = 0
+        for invoice in queryset.select_related("school"):
+            mark_invoice_paid_and_activate(invoice=invoice, actor=request.user)
+            count += 1
+        self.message_user(
+            request,
+            f"Marked {count} invoice(s) as PAID and activated their school(s).",
+        )
+
+
+@admin.register(BillingAuditLog)
+class BillingAuditLogAdmin(ModelAdmin):
+    list_display = (
+        "created_at",
+        "school",
+        "action",
+        "old_status",
+        "new_status",
+        "invoice",
+        "actor",
+        "reason",
+    )
+    list_filter_submit = True
+    list_filter = (
+        ("school", AutocompleteSelectFilter),
+        "action",
+        "new_status",
+    )
+    list_select_related = ("school", "invoice", "actor")
+    list_per_page = 50
+    search_fields = (
+        "school__name",
+        "reason",
+        "invoice__invoice_number",
+        "actor__email",
+        "actor__username",
+    )
+    readonly_fields = (
+        "id",
+        "school",
+        "actor",
+        "action",
+        "old_status",
+        "new_status",
+        "reason",
+        "invoice",
+        "created_at",
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self,
+        request: HttpRequest,
+        obj: BillingAuditLog | None = None,
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self,
+        request: HttpRequest,
+        obj: BillingAuditLog | None = None,
+    ) -> bool:
+        return False

@@ -6,17 +6,20 @@
 
 ---
 
-## 1. Multi-Tenant Host Resolution & Caching
+## 1. Multi-Tenant Host Resolution, Caching & Billing Lock Gate
 
-Every incoming HTTP request passes through `common.tenancy.SchoolTenantMiddleware`:
+Every incoming HTTP request passes through `common.tenancy.SchoolTenantMiddleware` followed by `common.tenancy.SchoolBillingLockMiddleware`:
 1. Normalizes the `Host` header (trimmed, port stripped, trailing dot removed, lowercased).
 2. Looks up the active `SchoolDomain` matching that hostname and attaches `request.school` (`School | None`).
-3. **Valkey Cache:**
-   - Key: `school:domain:<normalized_host>`
-   - Value: `<school_uuid>` (or `"__miss__"` sentinel for unknown hosts)
-   - TTL: `60` seconds
-   - Invalidation: Automatically cleared whenever a `School` or `SchoolDomain` is saved or deleted in Django Admin.
-4. Bare `localhost` (with no matching `SchoolDomain`) still serves `/admin/` and `/api/v1/health`.
+3. **Valkey Cache (60s TTL):**
+   - `school:domain:<normalized_host>` → `<school_uuid>` (or `"__miss__"` sentinel for unknown hosts)
+   - `school:id:<school_uuid>` → cached active `School` snapshot (including `billing_status`)
+   - **Instant Invalidation:** Automatically cleared whenever a `School` or `SchoolDomain` is saved/deleted or whenever `set_school_billing_status` / `mark_invoice_paid_and_activate` updates `billing_status` (writing an immutable `BillingAuditLog` entry in the same transaction).
+4. **Server-Side Billing Lock Gate (`/api/v1/*`):**
+   - `ACTIVE` and `PAST_DUE`: full API access continues.
+   - `READ_ONLY`: allows `GET`/`HEAD`/`OPTIONS` reads & exports and `/api/v1/auth/*` session endpoints; blocks `POST`/`PATCH`/`PUT`/`DELETE` mutations elsewhere with `403` (`{"code": "school_read_only", "detail": "..."}`).
+   - `SUSPENDED`: blocks all `/api/v1/*` endpoints with `403` (`{"code": "school_suspended", "detail": "..."}`) except `GET /api/v1/schools/current`, `POST /api/v1/auth/logout`, `GET /api/v1/schools/admin/billing*`, and `/api/v1/health` (`/api/v1/openapi.json`).
+5. Bare `localhost` (with no matching `SchoolDomain`) still serves `/admin/` and `/api/v1/health`.
 
 ---
 
@@ -50,6 +53,7 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 | `GOOGLE_OAUTH_REDIRECT_URI` | Auth (Optional) | Optional fixed OAuth callback URI; defaults to current tenant `<scheme>://<host>/api/v1/auth/google/callback`. |
 | `AUTH_POST_LOGIN_REDIRECT_PATH` | Auth (Optional) | Post-SSO redirect path (default: `/dashboard`). |
 
+- **Billing & Remittance Configuration (Zero `.env`):** Issuer identity, optional billing logo (`media/billing/logos/`), billing/support emails, mailing address, check/ACH remittance instructions, and invoice footer note live in the singleton `PlatformBillingProfile` editable directly in Django Unfold Admin (`/admin/schools/platformbillingprofile/`). Zero payment card or bank account numbers are stored for schools.
 - **Frontend OpenAPI Type Generation:** Run `cd frontend && pnpm run api:gen` (against a running backend) to regenerate `frontend/src/lib/api/schema.d.ts` from `/api/v1/openapi.json`.
 
 - **Uploaded Media (School Logos, Raw CSVs):**
@@ -91,7 +95,7 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
 ### `GET /api/v1/schools/current`
 
 - **Auth:** None (public portal branding lookup called by the multi-tenant login page before sign-in).
-- **Security Note:** Returns **only** public branding and login-mode options. Never exposes `feature_flags`, `allowed_email_domains`, `extra_config`, or user data. Inactive schools (`is_active=False`) return `404`.
+- **Security Note:** Returns **only** public branding, login-mode options, and `billing_status` (`ACTIVE` | `PAST_DUE` | `READ_ONLY` | `SUSPENDED`). Never exposes financial details (`plan_name`, `subscription_ends_at`, `billing_contact_email`, `billing_note`, invoices), `feature_flags`, `allowed_email_domains`, `extra_config`, or user data. Inactive schools (`is_active=False`) return `404`.
 - **Example:**
   ```bash
   curl -s -H "Host: xyz.localhost:8000" http://localhost:8000/api/v1/schools/current
@@ -107,7 +111,8 @@ Domain rule violations (`common.errors.RuleViolation`) and API errors return a c
       "timezone": "America/Los_Angeles",
       "engine_version": "v1",
       "sso_provider": "google",
-      "allow_access_code_login": true
+      "allow_access_code_login": true,
+      "billing_status": "ACTIVE"
     }
     ```
   - `404 Not Found` (unknown domain or inactive school):
@@ -231,3 +236,21 @@ All endpoints below require Django session auth (`django_auth`), 4-layer tenant 
 - **School Setup & Org Structure (`admin_setup`):**
   - `GET /api/v1/schools/admin/settings` & `PATCH /api/v1/schools/admin/settings` — reads/updates `timezone`, `allow_access_code_login`, `allowed_email_domains`, plus lists `divisions`, `departments`, `terms`.
   - `POST/DELETE /api/v1/schools/admin/divisions`, `POST/DELETE /api/v1/schools/admin/departments`, `POST/PATCH/DELETE /api/v1/schools/admin/terms` — CRUD for school divisions, departments, and academic terms (setting `is_current=True` clears previous current term).
+
+---
+
+### School Billing & Invoices (`admin_setup`)
+
+#### `GET /api/v1/schools/admin/billing`
+- **Auth & RBAC:** Django session auth (`django_auth`) + 4-layer tenant check + `admin_setup` module permission. Remains accessible even when `school.billing_status == "SUSPENDED"` so school administrators can inspect remittance instructions and download unpaid invoices.
+- **Behavior:** Returns the school's contract plan, `billing_status`, `subscription_ends_at`, `billing_contact_email`, server-computed `balance_due_cents` (sum of `SENT` + `OVERDUE` invoices), public `PlatformBillingProfile` remittance details, and all non-draft (`SENT`, `PAID`, `OVERDUE`, `VOID`) invoices for `member.school`. `DRAFT` invoices are strictly excluded.
+- **Responses:**
+  - `200 OK` (`SchoolBillingOverviewOut`)
+  - `401 Unauthorized`, `403 Forbidden` (`forbidden` / `tenant_mismatch`).
+
+#### `GET /api/v1/schools/admin/billing/invoices/{invoice_id}/pdf`
+- **Auth & RBAC:** Django session auth (`django_auth`) + `admin_setup` module permission + strict `school_id == member.school_id` and `status != "DRAFT"` check. Also remains accessible when `school.billing_status == "SUSPENDED"`.
+- **Behavior:** Compiles and streams a branded vector PDF (`Content-Type: application/pdf`, `Content-Disposition: attachment; filename="PD-YYYY-NNNN.pdf"`) via Typst (`apps/schools/invoice_pdf.py` + `templates/schools/invoice.typ`) combining `PlatformBillingProfile`, `School`, and `SchoolInvoice`.
+- **Responses:**
+  - `200 OK` (`application/pdf` binary stream)
+  - `401 Unauthorized`, `403 Forbidden` (`forbidden`), `404 Not Found` (unknown invoice, `DRAFT` invoice, or invoice belonging to another school).
