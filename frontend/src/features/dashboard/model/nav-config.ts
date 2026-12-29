@@ -142,12 +142,7 @@ export const NAV_SECTIONS: readonly NavSectionConfig[] = [
     id: "admin",
     label: "School Admin",
     href: "/dashboard/admin/roster",
-    requiresAny: [
-      "manage_roster",
-      "manage_access_codes",
-      "manage_roles",
-      "admin_setup",
-    ],
+    requiresAny: ["manage_roster", "manage_access_codes", "manage_roles"],
     groups: [
       {
         title: "Staff & Access",
@@ -169,7 +164,7 @@ export const NAV_SECTIONS: readonly NavSectionConfig[] = [
         ],
       },
       {
-        title: "Governance & Setup",
+        title: "Governance",
         items: [
           {
             id: "admin-roles",
@@ -178,11 +173,38 @@ export const NAV_SECTIONS: readonly NavSectionConfig[] = [
             icon: "shield",
             requiresAny: ["manage_roles"],
           },
+        ],
+      },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    href: "/dashboard/admin/settings",
+    requiresAny: ["admin_setup"],
+    groups: [
+      {
+        title: "School Configuration",
+        items: [
           {
-            id: "admin-setup",
-            label: "School Setup",
-            href: "/dashboard/admin/setup",
+            id: "settings-general",
+            label: "General Settings",
+            href: "/dashboard/admin/settings",
             icon: "settings",
+            requiresAny: ["admin_setup"],
+          },
+          {
+            id: "settings-organization",
+            label: "Organization",
+            href: "/dashboard/admin/organization",
+            icon: "building",
+            requiresAny: ["admin_setup"],
+          },
+          {
+            id: "settings-terms",
+            label: "Academic Terms",
+            href: "/dashboard/admin/terms",
+            icon: "calendar",
             requiresAny: ["admin_setup"],
           },
         ],

@@ -19,6 +19,7 @@ describe("nav-config", () => {
       "home",
       "import",
       "admin",
+      "settings",
     ]);
 
     const adminSection = getFilteredNavSections(adminPerms).find(
@@ -26,15 +27,32 @@ describe("nav-config", () => {
     );
     expect(adminSection?.groups.map((g) => g.title)).toEqual([
       "Staff & Access",
-      "Governance & Setup",
+      "Governance",
     ]);
     expect(
       adminSection?.groups.flatMap((g) => g.items.map((i) => i.id)),
-    ).toEqual([
-      "admin-roster",
-      "admin-access-codes",
-      "admin-roles",
-      "admin-setup",
+    ).toEqual(["admin-roster", "admin-access-codes", "admin-roles"]);
+
+    const settingsSection = getFilteredNavSections(adminPerms).find(
+      (s) => s.id === "settings",
+    );
+    expect(settingsSection?.groups.map((g) => g.title)).toEqual([
+      "School Configuration",
+    ]);
+    expect(
+      settingsSection?.groups.flatMap((g) => g.items.map((i) => i.id)),
+    ).toEqual(["settings-general", "settings-organization", "settings-terms"]);
+  });
+
+  it("hides settings rail when admin_setup permission is absent", () => {
+    const perms = {
+      manage_roster: true,
+      admin_setup: false,
+    };
+    expect(getVisibleRailItems(perms).map((i) => i.id)).toEqual([
+      "home",
+      "import",
+      "admin",
     ]);
   });
 
@@ -48,6 +66,18 @@ describe("nav-config", () => {
     expect(resolveActiveNavFromPath("/dashboard/admin/access-codes", perms)).toEqual({
       sectionId: "admin",
       subItemId: "admin-access-codes",
+    });
+    expect(resolveActiveNavFromPath("/dashboard/admin/settings", perms)).toEqual({
+      sectionId: "settings",
+      subItemId: "settings-general",
+    });
+    expect(resolveActiveNavFromPath("/dashboard/admin/organization", perms)).toEqual({
+      sectionId: "settings",
+      subItemId: "settings-organization",
+    });
+    expect(resolveActiveNavFromPath("/dashboard/admin/terms", perms)).toEqual({
+      sectionId: "settings",
+      subItemId: "settings-terms",
     });
     expect(resolveActiveNavFromPath("/dashboard/import/roster", perms)).toEqual({
       sectionId: "import",

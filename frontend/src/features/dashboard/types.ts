@@ -1,4 +1,10 @@
-export type DashboardNavId = "home" | "insights" | "goals" | "import" | "admin";
+export type DashboardNavId =
+  | "home"
+  | "insights"
+  | "goals"
+  | "import"
+  | "admin"
+  | "settings";
 
 export interface DashboardNavItem {
   id: DashboardNavId;

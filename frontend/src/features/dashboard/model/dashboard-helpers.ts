@@ -246,6 +246,10 @@ const SIDEBAR_CONFIG: Record<
       heading: "School Admin",
       groups: [],
     },
+    settings: {
+      heading: "Settings",
+      groups: [],
+    },
 };
 
 export function getSidebarSection(
