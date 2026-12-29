@@ -41,7 +41,12 @@ describe("nav-config", () => {
     ]);
     expect(
       settingsSection?.groups.flatMap((g) => g.items.map((i) => i.id)),
-    ).toEqual(["settings-general", "settings-organization", "settings-terms"]);
+    ).toEqual([
+      "settings-general",
+      "settings-organization",
+      "settings-terms",
+      "settings-billing",
+    ]);
   });
 
   it("hides settings rail when admin_setup permission is absent", () => {
@@ -78,6 +83,10 @@ describe("nav-config", () => {
     expect(resolveActiveNavFromPath("/dashboard/admin/terms", perms)).toEqual({
       sectionId: "settings",
       subItemId: "settings-terms",
+    });
+    expect(resolveActiveNavFromPath("/dashboard/admin/billing", perms)).toEqual({
+      sectionId: "settings",
+      subItemId: "settings-billing",
     });
     expect(resolveActiveNavFromPath("/dashboard/import/roster", perms)).toEqual({
       sectionId: "import",

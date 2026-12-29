@@ -61,6 +61,7 @@ export interface DashboardFrameProps {
   onSidebarSearchChange: (value: string) => void;
   onToggleRail: () => void;
   onLogout: () => void;
+  topBanner?: ReactNode;
   children: ReactNode;
 }
 
@@ -109,6 +110,7 @@ export function DashboardFrame({
   onSidebarSearchChange,
   onToggleRail,
   onLogout,
+  topBanner,
   children,
 }: DashboardFrameProps) {
   return (
@@ -278,6 +280,8 @@ export function DashboardFrame({
               </DropdownMenu>
             </div>
           </header>
+
+          {topBanner}
 
           <div className="flex-1 overflow-y-auto">
             <main className="mx-auto w-full max-w-[1440px] px-5 py-5">
